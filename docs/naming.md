@@ -1,0 +1,57 @@
+# Naming: spec (Spanish) to code (English)
+
+The spec is written in Spanish; this repo is in English. Criterion ids (H3.1, H4.6) are kept as they are.
+
+## Rule schema `rule.v1`
+
+| Spec | Code |
+|---|---|
+| `nombre` | `name` |
+| `universo` · `red` · `dexes` | `universe` · `network` · `dexes` |
+| `volumen_24h_usd_min` | `min_volume_24h_usd` |
+| `edad_pool_horas_min` / `_max` | `min_pool_age_hours` / `max_pool_age_hours` |
+| `incluir_pools_muertos` | `include_dead_pools` |
+| `periodo` · `desde` · `hasta` | `period` · `from` · `to` |
+| `entrada` · `logica` · `todas` / `alguna` | `entry` · `logic` · `all` / `any` |
+| `condiciones` · `indicador` · `ventana` · `operador` · `valor` | `conditions` · `indicator` · `window` · `operator` · `value` |
+| `salida` · `tiempo_max_barras` | `exit` · `max_bars` |
+| `tamano` · `nocional_usd` | `sizing` · `notional_usd` |
+| `max_posiciones_simultaneas` | `max_open_positions` |
+| `max_pct_volumen_barra` | `max_pct_bar_volume` |
+| `enfriamiento_barras` | `cooldown_bars` |
+| `supuestos` · `campo` · `motivo` | `assumptions` · `field` · `reason` |
+| `texto_original` | `original_text` |
+
+## Indicators
+
+| Spec | Code |
+|---|---|
+| `retorno` | `return` |
+| `ratio_volumen` | `volume_ratio` |
+| `rango_pct` | `range_pct` |
+| `caida_desde_maximo` | `drawdown_from_high` |
+| `volatilidad` | `volatility` |
+| `volumen_usd_ventana` | `volume_usd_window` |
+| `edad_barras` | `age_bars` |
+| `cruce_medias` | `ma_cross` |
+
+## Verdicts and labels
+
+| Spec | Code |
+|---|---|
+| se sostiene | `holds` |
+| no se sostiene | `does_not_hold` |
+| sin datos suficientes | `insufficient_data` |
+| desarrollo / final | `development` / `final` |
+| corridas exploratorias / N | `exploration_runs` / `rules_tried` |
+| liquidación forzada | `forced_liquidation` |
+| backtest común | `naive` mode |
+| huella | `commit_hash` |
+
+## Commands
+
+| Spec | Code |
+|---|---|
+| `make verificar H=N` | `make verify H=N` |
+| `make verificar-hasta H=N` | `make verify-through H=N` |
+| `docs/verificacion/` | `docs/verification/` |

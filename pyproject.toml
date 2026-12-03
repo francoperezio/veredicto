@@ -1,0 +1,34 @@
+[project]
+name = "veredicto"
+version = "0.1.0"
+description = "Rule backtester for Solana DEX pools without survivorship bias, with on-chain pre-commitment"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.2",
+  "pyarrow>=16",
+  "httpx>=0.27",
+  "pydantic>=2.7",
+  "fastapi>=0.111",
+  "uvicorn>=0.30",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["engine/tests", "api/tests"]
+addopts = "-q"
+markers = [
+  "h1: milestone 1, data verification (hits the live API)",
+  "h2: milestone 2, data",
+  "h3: milestone 3, engine and risk metrics",
+  "h4: milestone 4, tests and verdict",
+  "h5: milestone 5, rule, API and minimal chat",
+  "h6: milestone 6, on-chain commitment",
+  "live: needs COINGECKO_API_KEY and network",
+  "contrast: compares vendored functions against gs-quant (separate env)",
+]
+
+[tool.uv]
+package = false
