@@ -91,7 +91,18 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
   const [choosing, setChoosing] = useState(false);
   const [wallet, setWallet] = useState<Connected | null>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [changed, setChanged] = useState<string[]>([]);
+  const [explained, setExplained] = useState<{ text: string; source: string } | null>(null);
+  const [recording, setRecording] = useState<MediaRecorder | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const last = study.messages[study.messages.length - 1];
+
+  // A proposal from the translator opens in the editor: it becomes the rule only when confirmed there.
+  useEffect(() => {
+    if (study.status !== "draft" || !last) return;
+    if (last.kind === "proposal") { setEditing(last.content.rule); setChanged(last.content.changed ?? []); }
+    if (last.kind === "manual" && !study.rule) { setEditing({ ...blankRule(status), original_text: last.content.original_text }); setChanged([]); }
+  }, [last?.id]);
 
   useEffect(() => { if (study.has_report) api.report(study.id).then(setReport); }, [study.id, study.has_report]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [study.messages.length, report, editing]);
@@ -106,7 +117,26 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
   const draft = study.status === "draft";
   const showEditor = draft && (editing !== null || !study.rule);
 
-  const sendText = async (e: FormEvent) => { e.preventDefault(); if (!text.trim()) return; await api.sendText(study.id, text); setText(""); await refresh(); };
+  const sendText = (e: FormEvent) => { e.preventDefault(); const t = text.trim(); if (!t) return;
+    return run(status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving", async () => { setEditing(null); await api.sendText(study.id, t); setText(""); }); };
+  // Voice only fills the text box. The person reads it, fixes it and sends it.
+  const toggleMic = async () => {
+    if (recording) { recording.stop(); return; }
+    setNotice(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream), chunks: Blob[] = [];
+      rec.ondataavailable = (ev) => chunks.push(ev.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setRecording(null); setBusy("Transcribing");
+        try { const said = await api.transcribe(new Blob(chunks, { type: rec.mimeType }), navigator.language); setText((cur) => (cur ? cur + " " : "") + said); }
+        catch (err) { setNotice(`${(err as Error).message}. You can type instead.`); }
+        finally { setBusy(null); }
+      };
+      rec.start(); setRecording(rec);
+    } catch { setNotice("The microphone is not available. You can type instead."); }
+  };
   const freezeWith = (useWallet: boolean) => run("Freezing", async () => {
     let c: Connected | null = null;
     if (useWallet) { c = await connect(); setWallet(c); }
@@ -127,6 +157,20 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
   const render = (msg: Message) => {
     switch (msg.kind) {
       case "text": return <p className="bubble">{msg.content.text}</p>;
+      case "proposal": return <p className="hint">{msg.content.changed?.length ? "Your order as a change to the rule" : "Your words as a rule"}: {msg.content.plain_text} {msg.id === last?.id && draft ? "Review it below and confirm." : ""}</p>;
+      case "note": return <p className="card note">{msg.content.text}</p>;
+      case "manual": return <p className="card note">{msg.content.reason}</p>;
+      case "questions": return (
+        <section className="card questions">
+          <h3>A few things to pin down</h3>
+          {msg.content.questions.map((q: { question: string; options: string[] }, i: number) => (
+            <div key={i}><p>{q.question}</p>
+              <div className="actions">{q.options.map((o) => <button key={o} type="button" disabled={!draft} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</button>)}</div>
+            </div>
+          ))}
+          <p className="hint">Picking an option adds it to the text box. Send it when it says what you mean.</p>
+        </section>
+      );
       case "rule": return (
         <RuleCardView card={msg.content}>
           {draft && msg.id === lastRule?.id && !showEditor && (
@@ -150,7 +194,15 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
           )}
         </FreezeCardView>
       );
-      case "report": return report ? <ReportView r={report} /> : <p className="hint">Loading the report…</p>;
+      case "report": return report ? (
+        <ReportView r={report}>
+          <div className="explain">
+            <button id="explain" disabled={!!busy} onClick={async () => { setBusy("Writing the explanation"); try { setExplained(await api.explain(study.id, "")); } finally { setBusy(null); } }}>Explain this verdict in plain words</button>
+            {explained && <><p id="explanation" className="plain pre">{explained.text}</p>
+              <p className="hint">{explained.source === "model" ? "Written by a language model from the numbers above. It adds no numbers and gives no advice." : "Fixed text built from the numbers above."}</p></>}
+          </div>
+        </ReportView>
+      ) : <p className="hint">Loading the report…</p>;
     }
   };
 
@@ -167,15 +219,15 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
       {draft && !study.rule && editing === null && (
         <section className="card starters">
           <h2>Start with a rule</h2>
-          <p className="hint">The text-to-rule translator arrives in a later milestone. For now, fill the fields or start from an example.</p>
-          <button id="start-example" className="example" onClick={() => setEditing(exampleRule(status))}>{EXAMPLE_TEXT}</button>
+          <p className="hint">{status.translator ? "Say it in your own words in the box below, in English or Spanish" + (status.voice ? ", typed or spoken" : "") + ". Or fill the fields." : "Fill the fields or start from an example."}</p>
+          <button id="start-example" className="example" onClick={() => (status.translator ? setText(EXAMPLE_TEXT) : setEditing(exampleRule(status)))}>{EXAMPLE_TEXT}</button>
           <button id="start-blank" onClick={() => setEditing(blankRule(status))}>Start from blank fields</button>
         </section>
       )}
 
       {showEditor && editing !== null && (
-        <RuleEditor initial={editing} status={status} onCancel={study.rule ? () => setEditing(null) : undefined}
-          onConfirm={async (r) => { await api.setRule(study.id, r); setEditing(null); await refresh(); }} />
+        <RuleEditor key={`${last?.id}-${changed.join()}`} initial={editing} status={status} changed={changed} onCancel={study.rule ? () => { setEditing(null); setChanged([]); } : undefined}
+          onConfirm={async (r) => { await api.setRule(study.id, r); setEditing(null); setChanged([]); await refresh(); }} />
       )}
 
       {choosing && draft && (
@@ -196,9 +248,13 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
 
       {draft && (
         <form className="composer" onSubmit={sendText}>
-          <label htmlFor="note" className="sr">Note</label>
-          <input id="note" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a note to this study" />
-          <button disabled={!text.trim()}>Send</button>
+          <label htmlFor="note" className="sr">{study.rule ? "Order to change the rule" : "Your rule in words"}</label>
+          <textarea id="note" rows={2} value={text} onChange={(e) => setText(e.target.value)}
+            placeholder={!status.translator ? "Add a note to this study" : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
+          {status.voice && typeof MediaRecorder !== "undefined" && (
+            <button type="button" id="mic" className={recording ? "recording" : ""} aria-pressed={!!recording} disabled={!!busy && !recording} onClick={toggleMic}>{recording ? "Stop" : "Speak"}</button>
+          )}
+          <button id="send" disabled={!text.trim() || !!busy}>Send</button>
         </form>
       )}
       <div ref={end} />

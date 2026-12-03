@@ -22,6 +22,9 @@ export function blankRule(status: DataStatus): Rule {
   };
 }
 
+const shown = (v: unknown): string =>
+  v === null ? "none" : Array.isArray(v) ? `all ${v.length}` : typeof v === "object" ? Object.values(v as object).join(" to ") : String(v);
+
 function Num({ label, value, onChange, error, optional, id }: { label: string; value: number | null | undefined; onChange: (v: number | null) => void; error?: string; optional?: boolean; id: string }) {
   return (
     <label className={error ? "field invalid" : "field"}>
@@ -33,7 +36,7 @@ function Num({ label, value, onChange, error, optional, id }: { label: string; v
   );
 }
 
-export function RuleEditor({ initial, status, onConfirm, onCancel }: { initial: Rule; status: DataStatus; onConfirm: (r: Rule) => Promise<void>; onCancel?: () => void }) {
+export function RuleEditor({ initial, status, onConfirm, onCancel, changed = [] }: { initial: Rule; status: DataStatus; onConfirm: (r: Rule) => Promise<void>; onCancel?: () => void; changed?: string[] }) {
   const [rule, setRule] = useState<Rule>(initial);
   const [card, setCard] = useState<RuleCard | null>(null);
   const [errors, setErrors] = useState<FieldError[]>([]);
@@ -76,6 +79,9 @@ export function RuleEditor({ initial, status, onConfirm, onCancel }: { initial: 
           {onCancel && <button type="button" className="ghost" onClick={onCancel}>Cancel</button>}
         </div>
       </header>
+
+      {rule.original_text && <blockquote id="original-text">{rule.original_text}</blockquote>}
+      {changed.length > 0 && <p className="changed" id="changed-fields">Changed by your order: {changed.map((c) => <code key={c}>{c}</code>)}</p>}
 
       {json !== null ? (
         <div>
@@ -156,10 +162,12 @@ export function RuleEditor({ initial, status, onConfirm, onCancel }: { initial: 
       {assumptions.length > 0 && (
         <fieldset className="assumptions">
           <legend>Assumptions to accept</legend>
+          <p className="hint">You did not state these. Each one is a default the tool filled in; change the field above if it is not what you meant.</p>
+          {waiting > 0 && <button type="button" id="accept-all" onClick={() => setAccepted(new Set(assumptions.map((_, i) => i)))}>Accept all {assumptions.length}</button>}
           {assumptions.map((a, i) => (
             <label key={i} className="assumption">
               <input type="checkbox" checked={accepted.has(i)} onChange={(e) => { const n = new Set(accepted); e.target.checked ? n.add(i) : n.delete(i); setAccepted(n); }} />
-              <span><code>{a.field}</code> = <strong>{String(a.value)}</strong>. {a.reason}</span>
+              <span><code>{a.field}</code> = <strong>{shown(a.value)}</strong>. {a.reason}</span>
             </label>
           ))}
         </fieldset>

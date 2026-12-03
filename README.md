@@ -22,6 +22,7 @@ The result is a verdict (holds, does not hold, not enough data) backed by six te
 | H4 | Train/final split, tests T1 to T6, verdict | done |
 | H5 | Rule schema, API, minimal chat | done |
 | H6 | On-chain commitment and public verification | done with the server wallet on devnet; signing in Phantom still to be checked by hand |
+| H7 | Text and voice to rule, edit by order, explain the verdict | done: 20 of 20 test sentences (English and Spanish) |
 
 Each milestone is closed only when its checks pass. The output of every run is kept in `docs/verification/`.
 

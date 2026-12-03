@@ -54,7 +54,7 @@ def db_path(tmp_path):
 
 @pytest.fixture
 def client(db_path, chain):
-    return TestClient(create_app(FIXTURES_DIR, db_path, chain, n_placebos=40))
+    return TestClient(create_app(FIXTURES_DIR, db_path, chain, n_placebos=40, llm=None))
 
 
 @pytest.fixture

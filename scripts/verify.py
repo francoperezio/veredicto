@@ -41,7 +41,7 @@ def run(h: int) -> bool:
         lines.append(f"H{hh}.{c} {verdict} ({detail})")
     if not crit:
         lines.append("no tests found for this milestone")
-    lines += [ln for ln in out.splitlines() if re.match(r"\d+ (passed|failed|skipped)|=+ .*(passed|failed)", ln)]
+    lines += [ln for ln in out.splitlines() if re.match(r"\d+ (passed|failed|skipped)|=+ .*(passed|failed)|\[h\d+", ln)]
     text = "\n".join(lines)
     print(text)
     if not ok:

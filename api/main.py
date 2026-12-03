@@ -7,14 +7,15 @@ import os
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
+from api import voice
 from api.solana import Chain
 from engine import commit as commitment
-from engine import simulate, snapshot, store, verdict
+from engine import simulate, snapshot, store, translator, verdict
 from engine.config import DATA_DIR, DEXES, FIXTURES_DIR, ROOT, load_env
 from engine.rule import INDICATORS, TIMEFRAMES, Rule, describe, parse
 from engine.universe import Panel
@@ -43,6 +44,10 @@ class FreezeIn(BaseModel):
     wallet: str | None = None     # the address that will sign; omit to use the server's fallback wallet
 
 
+class ExplainIn(BaseModel):
+    question: str = ""
+
+
 class VerdictIn(BaseModel):
     study_id: str
     signature: str | None = None  # omit when the server signs
@@ -57,8 +62,9 @@ def rule_errors(e: ValidationError) -> list[dict]:
 
 
 def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = None, chain=None,
-               n_placebos: int = verdict.PLACEBOS) -> FastAPI:
+               n_placebos: int = verdict.PLACEBOS, llm="env") -> FastAPI:
     load_env()
+    llm = translator.client_from_env() if llm == "env" else llm
     snapshot_path = Path(snapshot_path or os.environ.get("VEREDICTO_SNAPSHOT") or DATA_DIR / "snapshots" / "main")
     if not (snapshot_path / "manifest.json").exists():
         snapshot_path = FIXTURES_DIR
@@ -121,7 +127,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         return {"snapshot": snap.id, "from": iso(snap.start_ts), "to": iso(snap.end_ts), "pools": len(p.pools),
                 "dead_pools": int(p.dead_at_end().sum()), "candles": int(len(snap.candles)),
                 "dexes": DEXES, "indicators": INDICATORS, "timeframes": list(TIMEFRAMES),
-                "engine": verdict.engine_version(), "cluster": chain.cluster, "server_wallet": chain.server_address()}
+                "engine": verdict.engine_version(), "cluster": chain.cluster, "server_wallet": chain.server_address(),
+                "translator": llm is not None, "voice": voice.available()}
 
     # --- studies and their thread ---------------------------------------------------------------
 
@@ -137,27 +144,69 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
     def study(sid: str):
         return study_view(sid)
 
+    def accept_rule(s: dict, rule: Rule, extra: dict | None = None) -> None:
+        card = rule_card(rule)
+        store.set_rule(db, s["id"], card["rule"])
+        if s["title"] == "New study":
+            db.execute("UPDATE studies SET title = ? WHERE id = ?", (rule.name, s["id"]))
+        store.add_message(db, s["id"], "system", "rule", {**card, **(extra or {})})
+
+    def answer_text(s: dict, text: str) -> None:
+        """Text in a draft study: the first sentences become a rule, later ones are orders to change it.
+        The model gets the person's words (and, for an order, the rule). Never data or results.
+        The answer is a proposal: nothing becomes the study's rule until the person confirms it."""
+        sid = s["id"]
+        if llm is None:
+            if not s["rule"]:
+                store.add_message(db, sid, "system", "manual", {"original_text": text, "reason": "No language model is configured on this server. Fill the fields."})
+            return
+        if s["rule"]:
+            out = translator.edit(llm, s["rule"], text)
+        else:
+            said = "\n".join(m["content"]["text"] for m in store.messages(db, sid) if m["kind"] == "text")
+            out = translator.translate(llm, said, {"from": verdict._iso(snap.start_ts)[:10], "to": verdict._iso(snap.end_ts)[:10]})
+        if out["status"] == "rule":
+            try:
+                store.add_message(db, sid, "system", "proposal", {**rule_card(parse(out["rule"])), "changed": out.get("changed", [])})
+                return
+            except HTTPException as e:
+                out = {"status": "manual", "original_text": text, "reason": e.detail["errors"][0]["message"]}
+        if out["status"] == "questions":
+            store.add_message(db, sid, "system", "questions", {"questions": out["questions"]})
+        elif out["status"] == "unchanged":
+            store.add_message(db, sid, "system", "note", {"text": out["note"]})
+        else:
+            store.add_message(db, sid, "system", "manual", {"original_text": out["original_text"],
+                              "reason": out.get("reason", "That could not be turned into a rule. Fill the fields.")})
+
     @app.post("/api/studies/{sid}/messages")
     def post_message(sid: str, body: MessageIn):
-        """A text message is stored as is. A rule message validates the rule, makes it the study's rule
-        and answers with its card. (The text-to-rule translator arrives with milestone H7.)"""
+        """A rule message validates the rule, makes it the study's rule and answers with its card.
+        A text message goes through the translator while the study is a draft."""
         s = study_or_404(sid)
         if body.kind == "rule":
             if s["status"] != "draft":
                 raise HTTPException(409, "the study is frozen: its rule cannot change")
             if body.rule is None:
                 raise HTTPException(422, {"errors": [{"field": "rule", "message": "missing"}]})
-            rule = parse_or_422(body.rule)
-            card = rule_card(rule)
-            store.set_rule(db, sid, card["rule"])
-            if s["title"] == "New study":
-                db.execute("UPDATE studies SET title = ? WHERE id = ?", (rule.name, sid))
-            store.add_message(db, sid, "system", "rule", card)
+            accept_rule(s, parse_or_422(body.rule))
         elif body.kind == "text" and body.text and body.text.strip():
             store.add_message(db, sid, "user", "text", {"text": body.text.strip()})
+            if s["status"] == "draft":
+                answer_text(s, body.text.strip())
         else:
             raise HTTPException(422, {"errors": [{"field": "kind", "message": "send a text or a rule"}]})
         return study_view(sid)
+
+    @app.post("/api/voice/transcribe")
+    def transcribe(file: UploadFile = File(...), lang: str = Form("")):
+        """Speech to text. The text goes back to the browser, editable; nothing is sent on the person's behalf."""
+        if not voice.available():
+            raise HTTPException(503, "voice is not configured on this server: type the rule instead")
+        try:
+            return {"text": voice.transcribe(file.file.read(), file.filename or "audio", file.content_type or "application/octet-stream", lang)}
+        except Exception as e:
+            raise HTTPException(502, f"the transcription service failed: {e}")
 
     # --- rules --------------------------------------------------------------------------------
 
@@ -272,6 +321,11 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         if saved is None:
             raise HTTPException(404, "no report for that study")
         return saved
+
+    @app.post("/api/reports/{sid}/explain")
+    def explain(sid: str, body: ExplainIn):
+        """Words for numbers that already exist. It cannot change the verdict and it proposes nothing."""
+        return translator.explain(llm, report(sid), body.question)
 
     @app.get("/api/verify/{signature}")
     def verify(signature: str):

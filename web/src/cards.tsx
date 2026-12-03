@@ -108,7 +108,7 @@ function testValue(t: Test): [string, string] {
   }
 }
 
-export function ReportView({ r }: { r: Report }) {
+export function ReportView({ r, children }: { r: Report; children?: React.ReactNode }) {
   const c = r.commitment;
   return (
     <section className={`card report ${r.verdict}`}>
@@ -127,6 +127,7 @@ export function ReportView({ r }: { r: Report }) {
       <MetricsRow m={r.metrics} />
       <p className="counters">Exploratory runs before freezing: <strong>{r.exploratory_runs}</strong> · Different rules tried (N): <strong>{r.rules_tried}</strong></p>
       <p className="hint">{r.note}</p>
+      {children}
       <h3>Commitment on Solana</h3>
       <dl className="pairs">
         <dt>Signed</dt><dd>{c.signed_by} · {when(c.block_time)} · slot {c.slot} · {c.cluster}</dd>

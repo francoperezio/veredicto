@@ -32,12 +32,12 @@ export type Report = { verdict: "holds" | "does_not_hold" | "insufficient_data";
   exploratory_runs: number; rules_tried: number; snapshot: string; engine: string;
   commitment: { commit_sha256: string; memo: string; signature: string; signer: string; signed_by_server: boolean; signed_by: string;
     slot: number; block_time: number; cluster: string; explorer_url: string; what_it_proves: string } };
-export type Message = { id: number; role: string; kind: "text" | "rule" | "exploration" | "freeze" | "report"; content: any; created_at: number };
+export type Message = { id: number; role: string; kind: "text" | "rule" | "proposal" | "questions" | "manual" | "note" | "exploration" | "freeze" | "report"; content: any; created_at: number };
 export type Study = { id: string; title: string; status: "draft" | "frozen" | "done"; rule: Rule | null; counters: Counters;
   messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string };
 export type StudyRow = { id: string; title: string; status: string; updated_at: number };
 export type DataStatus = { snapshot: string; from: string; to: string; pools: number; dead_pools: number; candles: number;
-  dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null };
+  dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean };
 export type Verification = { result: "match" | "no match"; match: boolean; signature: string; memo_on_chain: string | null;
   recomputed_sha256: string | null; block_time: number | null; slot: number | null; signer: string; signed_by: string; cluster: string;
   explorer_url: string; study_id: string; plain_text: string; verdict: string };
@@ -74,5 +74,15 @@ export const api = {
   freeze: (study_id: string, wallet?: string) => call<FreezeCard>("POST", "/rules/freeze", { study_id, wallet }),
   verdict: (study_id: string, signature?: string) => call<Report>("POST", "/rules/verdict", { study_id, signature }),
   report: (study_id: string) => call<Report>("GET", `/reports/${study_id}`),
+  explain: (study_id: string, question: string) => call<{ text: string; source: "model" | "template" }>("POST", `/reports/${study_id}/explain`, { question }),
+  transcribe: async (audio: Blob, lang: string) => {
+    const form = new FormData();
+    form.append("lang", lang);
+    form.append("file", audio, audio.type.includes("mp4") ? "voice.m4a" : "voice.webm");   // Safari records MP4, the rest WebM
+    const r = await fetch("/api/voice/transcribe", { method: "POST", body: form });
+    const data = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, data?.detail ?? r.statusText);
+    return data.text as string;
+  },
   verify: (signature: string) => call<Verification>("GET", `/verify/${signature}`),
 };

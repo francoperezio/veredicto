@@ -99,7 +99,11 @@ th, td { text-align: left; padding: .45rem .5rem; border-top: 1px solid var(--li
 thead th { color: var(--muted); font-weight: 500; border-top: 0; font-size: .8rem; }
 tbody th { font-weight: 600; white-space: nowrap; }
 
-.composer { display: flex; gap: .5rem; margin-top: .5rem; } .composer input { flex: 1; padding: .6rem .8rem; }
+.composer { display: flex; gap: .5rem; margin-top: .5rem; } .composer textarea { flex: 1; padding: .6rem .8rem; font: inherit; resize: vertical; }
+.recording { background: var(--bad); color: #fff; }
+.note { margin: 0; } .pre { white-space: pre-line; }
+.changed code { margin-left: .4rem; background: #fff3cd; padding: .1rem .35rem; border-radius: 4px; }
+.questions .actions { flex-wrap: wrap; } .explain { margin: 1rem 0; }
 
 @media (max-width: 760px) {
   .layout { grid-template-columns: 1fr; }

@@ -12,6 +12,8 @@ dependencies = [
   "fastapi>=0.111",
   "uvicorn>=0.30",
   "solders>=0.29.0",
+  "anthropic>=2.17.0",
+  "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]
@@ -27,7 +29,16 @@ markers = [
   "h4: milestone 4, tests and verdict",
   "h5: milestone 5, rule, API and minimal chat",
   "h6: milestone 6, on-chain commitment",
+  "h7: milestone 7, translator, voice, edit by order, explain the verdict",
+  "h8: milestone 8, cost validation and full report",
+  "h9: milestone 9, gallery, event study, chart requests",
+  "h10: milestone 10, analogs",
+  "h11: milestone 11, MCP server, duplicate and archive",
+  "h12: milestone 12, repository closing",
   "live: needs COINGECKO_API_KEY and network",
+  "devnet: sends a real transaction on Solana devnet",
+  "llm: needs ANTHROPIC_API_KEY and network",
+  "voice: needs XAI_API_KEY and network",
   "contrast: compares vendored functions against gs-quant (separate env)",
 ]
 
