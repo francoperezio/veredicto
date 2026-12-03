@@ -23,6 +23,8 @@ uv run python scripts/offline_flow.py http://localhost:8000 | tail -1
 T3=$(date +%s)
 echo "[h12 clean run] prerequisites $((T1-T0)) s, clone to serving $((T2-T1)) s, flow $((T3-T2)) s, clone to verdict $((T3-T1)) s (limit 600)"
 test $((T3-T1)) -lt 600
-make verify-through H=11 | grep -E "^Milestone|^H[0-9]+\.[0-9]+ "
-echo "[h12 clean run] regression done"
+RC=0; make verify-through H=11 > /tmp/verify.txt 2>&1 || RC=$?
+grep -E "^Milestone|^H[0-9]+(\.[0-9]+)? " /tmp/verify.txt
+echo "[h12 clean run] regression exit code $RC"
+test $RC -eq 0
 ' | tee "$OUT"
