@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field, ValidationError
 from api import voice
 from api.solana import Chain
 from engine import commit as commitment
-from engine import charts, costs_validation, simulate, snapshot, store, translator, verdict
+from engine import report as full_report
+from engine import analogs, charts, costs_validation, simulate, snapshot, store, translator, verdict
 from engine.config import DATA_DIR, DEXES, FIXTURES_DIR, ROOT, load_env
 from engine.rule import INDICATORS, TIMEFRAMES, Rule, describe, parse
 from engine.universe import Panel
@@ -42,6 +43,16 @@ class StudyRef(BaseModel):
 class FreezeIn(BaseModel):
     study_id: str
     wallet: str | None = None     # the address that will sign; omit to use the server's fallback wallet
+
+
+class AnalogsIn(BaseModel):
+    pool: str
+    ts: int | None = None
+    window: int = analogs.WINDOW
+    horizons: list[int] = list(analogs.HORIZONS)
+    k: int = analogs.K
+    min_neighbors: int = analogs.MIN_NEIGHBORS
+    format: str = "json"
 
 
 class ChartIn(BaseModel):
@@ -388,6 +399,47 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             return {"status": "nearest", "note": "That chart is not in the catalog. These are the closest ones.",
                     "templates": [{"id": k, "title": charts.CATALOG[k]["title"], "look_for": charts.CATALOG[k]["look_for"]} for k in choice["nearest"]]}
         return {"status": "chart", "chart": {**chart_spec(body.study_id, choice["chart"], by=choice["by"]), "label": charts.EXPLORATORY}}
+
+    analog_index = {}
+    volume_rank = sorted(((float(x.volume.sum()), x.address) for x in panel(3600).pools), reverse=True)
+    dex_of = dict(zip(snap.pools.address, snap.pools.dex))
+
+    @app.get("/api/pools")
+    def pools(q: str = "", limit: int = 20):
+        """Pools of the snapshot by name or address, the most traded first (for pickers)."""
+        q = q.strip().lower()
+        hits = [a for _, a in volume_rank if q in (names.get(a) or "").lower() or a.lower().startswith(q)]
+        return [{"address": a, "name": names.get(a, ""), "dex": dex_of.get(a, "")} for a in hits[:max(1, min(limit, 100))]]
+
+    def analog_query(pool: str, ts: int | None, window: int, horizons: list[int], k: int, min_neighbors: int, format: str):
+        if not (8 <= window <= 240 and 1 <= len(horizons) <= 4 and all(1 <= h <= 720 for h in horizons) and 12 <= k <= 500 and min_neighbors >= 1):
+            raise HTTPException(422, "window 8 to 240 bars, up to 4 horizons of 1 to 720 bars, k 12 to 500")
+        p = panel(3600)
+        if window not in analog_index:
+            analog_index[window] = analogs.build(p, window)
+        try:
+            out = analogs.query(p, analog_index[window], pool, ts, horizons, k, min_neighbors, names)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if format == "csv":
+            return Response(charts.to_csv(analogs.csv_rows(out)), media_type="text/csv",
+                            headers={"Content-Disposition": f'attachment; filename="veredicto-analogs-{pool[:8]}.csv"'})
+        return {**out, "label": "descriptive: what followed similar stretches in the past, not a forecast",
+                "data_attribution": full_report.ATTRIBUTION}
+
+    @app.post("/api/analogs/query")
+    def analogs_post(body: AnalogsIn):
+        """Mode 2: what followed the stretches that look like this pool's last W bars, against random stretches."""
+        return analog_query(body.pool, body.ts, body.window, body.horizons, body.k, body.min_neighbors, body.format)
+
+    @app.get("/api/analogs/query")
+    def analogs_get(pool: str, ts: int | None = None, window: int = analogs.WINDOW, horizons: str = "24,72", k: int = analogs.K,
+                    min_neighbors: int = analogs.MIN_NEIGHBORS, format: str = "json"):
+        try:
+            hs = [int(h) for h in horizons.split(",")]
+        except ValueError:
+            raise HTTPException(422, "horizons is a comma-separated list of bars")
+        return analog_query(pool, ts, window, hs, k, min_neighbors, format)
 
     @app.get("/api/reports/{sid}/export")
     def export(sid: str, what: str = "report"):

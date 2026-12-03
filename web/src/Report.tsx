@@ -127,7 +127,7 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
       {tab === "pools" && (
         <section className="tab">
           <Chart study={sid} id="G2" onPick={setPool} />
-          {pool ? <Chart study={sid} id="G7" pool={pool} /> : <p className="hint">Pick a pool with trades on the map to draw its price with the rule's entries and exits (G7).</p>}
+          {pool ? <><Chart study={sid} id="G7" pool={pool} /><p><a href={`/analogs?pool=${pool}`}>What does this pool look like today?</a></p></> : <p className="hint">Pick a pool with trades on the map to draw its price with the rule's entries and exits (G7).</p>}
         </section>
       )}
       {tab === "trades" && (

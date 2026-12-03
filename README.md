@@ -25,6 +25,7 @@ The result is a verdict (holds, does not hold, not enough data) backed by six te
 | H7 | Text and voice to rule, edit by order, explain the verdict | done: 20 of 20 test sentences (English and Spanish) |
 | H8 | Cost model checked against real trades, full report with charts G1 to G7 and exports | done: impact model overestimates real impact by 75% on 1,444 trades |
 | H9 | Gallery A1 to A11, event study (X4), charts asked for in words | done: 11 templates drawn from the stored report, none reruns the simulation |
+| H10 | Historical analogies: neighbours of a pool's last 48 bars, against random stretches, 12 real cases | done: 35 of 40 planted stretches recovered on synthetic data; session with a real trader pending |
 
 Each milestone is closed only when its checks pass. The output of every run is kept in `docs/verification/`.
 

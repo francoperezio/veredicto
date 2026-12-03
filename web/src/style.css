@@ -131,3 +131,8 @@ button.link { background: none; border: 0; padding: 0; color: inherit; text-deco
 .thumb { display: flex; flex-direction: column; gap: .25rem; text-align: left; padding: .5rem; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; color: inherit; }
 .thumb svg { width: 100%; height: auto; pointer-events: none; } .thumb svg text { display: none; } .thumb span { font-size: .78rem; color: var(--muted); } .thumb strong { font-size: .85rem; }
 .thumb.current, .row .current { outline: 2px solid var(--ink); } #gallery-open { margin-top: .5rem; }
+
+.analogs { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem 4rem; } .analogs .ask input { width: 100%; max-width: 26rem; }
+.options { margin: .4rem 0; } .options small { color: var(--muted); }
+.cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .7rem; margin: .7rem 0; }
+.case { margin: 0; } .case svg { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; display: block; } .case figcaption { font-size: .82rem; margin-top: .25rem; }

@@ -3,6 +3,7 @@ import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRo
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, day, short } from "./cards";
 import { ReportView } from "./Report";
 import { useDictation } from "./voice";
+import { AnalogsPage } from "./Analogs";
 import { RuleEditor, blankRule } from "./RuleEditor";
 import { Connected, connect, signMemo } from "./wallet";
 
@@ -16,6 +17,7 @@ function exampleRule(status: DataStatus): Rule {
 
 export function App() {
   const m = location.pathname.match(/^\/verify\/(.+)$/);
+  if (location.pathname === "/analogs") return <AnalogsPage />;
   return m ? <VerifyPage signature={m[1]} /> : <Workspace />;
 }
 
@@ -53,6 +55,7 @@ function Workspace() {
       <aside>
         <a className="brand" href="/" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
         <button className="primary" id="new-study" onClick={async () => { const s = await api.newStudy("New study"); setRows(await api.studies()); open(s.id); }}>New study</button>
+        <a id="open-analogs" className="study" href="/analogs"><span>What does this pool look like today?</span></a>
         <nav aria-label="Studies">
           {rows.map((r) => (
             <a key={r.id} href={`/s/${r.id}`} className={study?.id === r.id ? "study current" : "study"} onClick={(e) => { e.preventDefault(); open(r.id); }}>
