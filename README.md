@@ -23,6 +23,7 @@ The result is a verdict (holds, does not hold, not enough data) backed by six te
 | H5 | Rule schema, API, minimal chat | done |
 | H6 | On-chain commitment and public verification | done with the server wallet on devnet; signing in Phantom still to be checked by hand |
 | H7 | Text and voice to rule, edit by order, explain the verdict | done: 20 of 20 test sentences (English and Spanish) |
+| H8 | Cost model checked against real trades, full report with charts G1 to G7 and exports | done: impact model overestimates real impact by 75% on 1,444 trades |
 
 Each milestone is closed only when its checks pass. The output of every run is kept in `docs/verification/`.
 

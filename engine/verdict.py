@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from engine import report as full_report
 from engine import simulate
 from engine.config import ROOT
 from engine.rule import Rule, parse
@@ -107,21 +108,24 @@ def explore(prep: Prepared, lo: int, cut: int, costs: Costs = Costs()) -> dict:
 
 # --- the tests -------------------------------------------------------------------------------
 
-def t1_bootstrap(r: Result, seed: int) -> dict:
-    """Annual net return with a 90% interval: circular block bootstrap (7-day blocks) of the daily PnL."""
+def t1_bootstrap(r: Result, seed: int, with_band: bool = False):
+    """Annual net return with a 90% interval: circular block bootstrap (7-day blocks) of the daily PnL.
+    with_band also returns the 5th and 95th percentile of the resampled cumulative paths, day by day (chart G1)."""
     d = r.daily_pnl()
     n = len(d)
     rng = np.random.default_rng(seed)
     blocks = -(-n // BOOTSTRAP_BLOCK_DAYS)
     starts = rng.integers(0, n, (BOOTSTRAP_RESAMPLES, blocks))
     idx = (starts[:, :, None] + np.arange(BOOTSTRAP_BLOCK_DAYS)) % n
-    sums = d[idx.reshape(BOOTSTRAP_RESAMPLES, -1)[:, :n]].sum(axis=1) / r.capital
+    paths = d[idx.reshape(BOOTSTRAP_RESAMPLES, -1)[:, :n]]
+    sums = paths.sum(axis=1) / r.capital
     annual = np.where(sums > -1, (1 + np.maximum(sums, -0.999999)) ** (365 / n) - 1, -1.0)
     low, high = float(stat.percentile(pd.Series(annual), 5)), float(stat.percentile(pd.Series(annual), 95))
     point = annualize_return(r.net_pnl / r.capital, n)
-    return {"id": "T1", "name": "net result with uncertainty", "passed": bool(low > 0),
-            "annual_return": point, "interval_90": [low, high], "resamples": BOOTSTRAP_RESAMPLES,
-            "block_days": BOOTSTRAP_BLOCK_DAYS}
+    out = {"id": "T1", "name": "net result with uncertainty", "passed": bool(low > 0),
+           "annual_return": point, "interval_90": [low, high], "resamples": BOOTSTRAP_RESAMPLES,
+           "block_days": BOOTSTRAP_BLOCK_DAYS}
+    return (out, np.percentile(np.cumsum(paths, axis=1) / r.capital, [5, 95], axis=0)) if with_band else out
 
 
 def placebo_signals(prep: Prepared, lo: int, hi: int, rng: np.random.Generator) -> tuple[list[np.ndarray], int]:
@@ -149,7 +153,7 @@ def placebo_min_shift(n_bars: int, bars_per_day: int) -> int:
 
 
 def t4_placebo(prep: Prepared, lo: int, hi: int, real: Result, seed: int, n_rules: int, costs: Costs,
-               n_placebos: int) -> dict:
+               n_placebos: int, with_sharpes: bool = False):
     # ponytail: placebos run one after another in Python; parallelize if a verdict takes too long
     rng = np.random.default_rng(seed + 4)
     n = max(1, min(n_rules, MAX_N))
@@ -162,11 +166,12 @@ def t4_placebo(prep: Prepared, lo: int, hi: int, real: Result, seed: int, n_rule
     real_sharpe = eco.sharpe_ratio(pd.Series(real.daily_pnl() / real.capital))
     conclusive = ALPHA / n >= 1 / n_placebos
     threshold = float(stat.percentile(pd.Series(sharpes), level * 100))
-    return {"id": "T4", "name": "placebo", "passed": bool(conclusive and real_sharpe > threshold),
-            "conclusive": bool(conclusive), "sharpe": real_sharpe, "placebo_threshold": threshold,
-            "percentile": level, "n_rules": n, "placebos": n_placebos,
-            "placebo_sharpe_median": float(np.median(sharpes)), "pools_excluded_short_life": excluded,
-            "share_of_placebos_beaten": float(np.mean(np.array(sharpes) < real_sharpe))}
+    out = {"id": "T4", "name": "placebo", "passed": bool(conclusive and real_sharpe > threshold),
+           "conclusive": bool(conclusive), "sharpe": real_sharpe, "placebo_threshold": threshold,
+           "percentile": level, "n_rules": n, "placebos": n_placebos,
+           "placebo_sharpe_median": float(np.median(sharpes)), "pools_excluded_short_life": excluded,
+           "share_of_placebos_beaten": float(np.mean(np.array(sharpes) < real_sharpe))}
+    return (out, sharpes) if with_sharpes else out
 
 
 def buy_and_hold(prep: Prepared, lo: int, hi: int) -> tuple[float, int]:
@@ -184,20 +189,21 @@ def buy_and_hold(prep: Prepared, lo: int, hi: int) -> tuple[float, int]:
 
 
 def evaluate(prep: Prepared, lo: int, hi: int, *, seed: int, n_rules: int = 1, costs: Costs = Costs(),
-             n_placebos: int = PLACEBOS, min_trades: int = MIN_TRADES, usd_rate: float = USD_RATE) -> dict:
-    """Run the final period [lo, hi) once and compute T1 to T6 and the verdict."""
+             n_placebos: int = PLACEBOS, min_trades: int = MIN_TRADES, usd_rate: float = USD_RATE,
+             names: dict | None = None, sol=None, cost_quality: dict | None = None) -> dict:
+    """Run the final period [lo, hi) once and compute T1 to T6, the verdict and the full report data."""
     RUNS["final"] += 1
     real = simulate.run(prep, lo, hi, costs)
     m = metrics(real)
     days, ret = m["days"], m["period_return"]
 
-    t1 = t1_bootstrap(real, seed)
+    t1, band = t1_bootstrap(real, seed, with_band=True)
     r2 = simulate.run(prep, lo, hi, costs.scaled(2))
     t2 = {"id": "T2", "name": "costs x2", "passed": bool(r2.net_pnl > 0), "period_return": r2.net_pnl / r2.capital}
     r3 = simulate.run(prep, lo, hi, costs.delayed(1))
     t3 = {"id": "T3", "name": "one bar of delay", "passed": bool(r3.net_pnl > 0),
           "period_return": r3.net_pnl / r3.capital, "trades": len(r3.trades)}
-    t4 = t4_placebo(prep, lo, hi, real, seed, n_rules, costs, n_placebos)
+    t4, sharpes = t4_placebo(prep, lo, hi, real, seed, n_rules, costs, n_placebos, with_sharpes=True)
     r5 = simulate.run(prep, lo, hi, costs, exclude_dead=True)
     t5 = {"id": "T5", "name": "survivorship", "passed": bool(ret > 0), "period_return": ret,
           "period_return_without_dead_pools": r5.net_pnl / r5.capital,
@@ -221,9 +227,11 @@ def evaluate(prep: Prepared, lo: int, hi: int, *, seed: int, n_rules: int = 1, c
         verdict = "does_not_hold"
         reasons = [f"{t['id']} failed ({t['name']})" for t in tests if not t["passed"]]
     p = prep.panel
+    more = full_report.detail(prep, lo, hi, real, tests, band, sharpes, usd_rate, names, sol, cost_quality)
+    m.update(more.pop("metrics_extra"))
     return {"verdict": verdict, "reasons": reasons, "tests": tests, "metrics": m, "min_trades": min_trades,
-            "final_period": {"from": _iso(p.ts(lo)), "to": _iso(p.ts(hi))},
-            "note": "Holding on past data does not guarantee future results."}
+            "final_period": {"from": _iso(p.ts(lo)), "to": _iso(p.ts(hi))}, "costs": dataclasses.asdict(costs),
+            "note": "Holding on past data does not guarantee future results.", **more}
 
 
 def judge(panel: Panel, rule: Rule, snapshot_id: str, seed: int, n_rules: int = 1, runs: int = 0, **kw) -> dict:
@@ -231,7 +239,7 @@ def judge(panel: Panel, rule: Rule, snapshot_id: str, seed: int, n_rules: int = 
     lo, cut, hi = split(*simulate.period_bars(panel, rule), panel.bars_per_day)
     prep = simulate.prepare(panel, rule)
     out = evaluate(prep, cut, hi, seed=seed, n_rules=n_rules, **kw)
-    return {"version": "report.v1", "rule": rule.model_dump(by_alias=True), "rule_sha256": rule.sha256(),
+    return {"version": "report.v2", "rule": rule.model_dump(by_alias=True), "rule_sha256": rule.sha256(),
             "snapshot": snapshot_id, "engine": engine_version(), "seed": seed,
             "development_period": {"from": _iso(panel.ts(lo)), "to": _iso(panel.ts(cut))},
             "exploratory_runs": runs, "rules_tried": n_rules, **out}
@@ -259,6 +267,10 @@ if __name__ == "__main__":
     ap.add_argument("--placebos", type=int, default=PLACEBOS)
     a = ap.parse_args()
     rule = parse(json.loads(Path(a.rule).read_text()))
+    from engine import costs_validation
+
     snap = snapshot.load(Path(a.path))
     panel = Panel.from_snapshot(snap, bar_seconds=rule.bar_seconds)
-    print(dumps(judge(panel, rule, snap.id, a.seed, n_placebos=a.placebos)))
+    quality = costs_validation.load(Path(a.path))
+    print(dumps(judge(panel, rule, snap.id, a.seed, n_placebos=a.placebos, costs=Costs(impact_y=quality["y_used"]),
+                      names=dict(zip(snap.pools.address, snap.pools.name)), sol=snap.sol, cost_quality=quality)))

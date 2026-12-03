@@ -61,3 +61,11 @@ class Coingecko:
     def trades(self, address: str, cursor: str | None = None) -> tuple[list[dict], str | None]:
         d = self.get(f"/onchain/networks/{NETWORK}/pools/{address}/trades", cursor=cursor)
         return d.get("data", []), (d.get("meta") or {}).get("next_cursor")
+
+    def sol_daily(self, from_ts: int, to_ts: int) -> list[tuple[int, float]]:
+        """SOL price in USD, one point per UTC day (the last price of the day): [(day_ts, close)]."""
+        d = self.get("/coins/solana/market_chart/range", vs_currency="usd", **{"from": from_ts, "to": to_ts})
+        days = {}
+        for ms, price in d["prices"]:
+            days[int(ms // 1000 // 86400 * 86400)] = float(price)
+        return sorted(days.items())

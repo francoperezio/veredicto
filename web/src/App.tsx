@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, Verification, api } from "./api";
-import { CountersLine, ExplorationView, FreezeCardView, ReportView, RuleCardView, day, short } from "./cards";
+import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, day, short } from "./cards";
+import { ReportView } from "./Report";
 import { RuleEditor, blankRule } from "./RuleEditor";
 import { Connected, connect, signMemo } from "./wallet";
 

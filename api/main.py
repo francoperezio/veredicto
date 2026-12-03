@@ -8,14 +8,14 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
 from api import voice
 from api.solana import Chain
 from engine import commit as commitment
-from engine import simulate, snapshot, store, translator, verdict
+from engine import charts, costs_validation, simulate, snapshot, store, translator, verdict
 from engine.config import DATA_DIR, DEXES, FIXTURES_DIR, ROOT, load_env
 from engine.rule import INDICATORS, TIMEFRAMES, Rule, describe, parse
 from engine.universe import Panel
@@ -69,6 +69,10 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
     if not (snapshot_path / "manifest.json").exists():
         snapshot_path = FIXTURES_DIR
     snap = snapshot.load(snapshot_path)
+    quality = costs_validation.load(snapshot_path)          # measured once per snapshot, the same for every rule
+    costs = simulate.Costs(impact_y=quality["y_used"])
+    engine_id = f"{verdict.engine_version()}/y={costs.impact_y:g}"
+    names = dict(zip(snap.pools.address, snap.pools.name))
     db = store.connect(db_path or DATA_DIR / "veredicto.sqlite")
     chain = chain or Chain()
     panels: dict[int, Panel] = {}
@@ -127,7 +131,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         return {"snapshot": snap.id, "from": iso(snap.start_ts), "to": iso(snap.end_ts), "pools": len(p.pools),
                 "dead_pools": int(p.dead_at_end().sum()), "candles": int(len(snap.candles)),
                 "dexes": DEXES, "indicators": INDICATORS, "timeframes": list(TIMEFRAMES),
-                "engine": verdict.engine_version(), "cluster": chain.cluster, "server_wallet": chain.server_address(),
+                "engine": engine_id, "cluster": chain.cluster, "server_wallet": chain.server_address(),
                 "translator": llm is not None, "voice": voice.available()}
 
     # --- studies and their thread ---------------------------------------------------------------
@@ -227,7 +231,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             counters = store.record_exploration(db, s["id"], rule.sha256())
         except store.LimitReached as e:
             raise HTTPException(429, {"message": str(e), "counters": store.counters(db, s["id"])})
-        out = verdict.explore(simulate.prepare(panel(rule.bar_seconds), rule), lo, cut)
+        out = verdict.explore(simulate.prepare(panel(rule.bar_seconds), rule), lo, cut, costs)
         out.update(rule_sha256=rule.sha256(), counters=counters)
         store.add_message(db, s["id"], "system", "exploration", out)
         return out
@@ -249,7 +253,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         if signer is None:
             raise HTTPException(503, "no wallet given and the server has no fallback wallet configured")
         n = store.counters(db, s["id"], rule.sha256())["rules_tried"]
-        c = commitment.build(rule.sha256(), snap.id, verdict.engine_version(), sc["final"]["from"], sc["final"]["to"],
+        c = commitment.build(rule.sha256(), snap.id, engine_id, sc["final"]["from"], sc["final"]["to"],
                              seed=int(rule.sha256()[:8], 16), attempt_n=n, explored=store.explored_hashes(db, s["id"]))
         store.freeze(db, s["id"], c, commitment.sha256(c), signer, by_server, chain.cluster)
         card = freeze_card(store.get_study(db, s["id"]))
@@ -297,8 +301,9 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         def compute() -> str:
             p = panel(rule.bar_seconds)
             _, cut, hi = scope(rule)["_bars"]
-            out = verdict.evaluate(simulate.prepare(p, rule), cut, hi, seed=c["seed"], n_rules=c["attempt_n"], n_placebos=n_placebos)
-            report = {"version": "report.v1", "study_id": s["id"], "rule": s["rule"], "rule_sha256": rule.sha256(),
+            out = verdict.evaluate(simulate.prepare(p, rule), cut, hi, seed=c["seed"], n_rules=c["attempt_n"], n_placebos=n_placebos,
+                                   costs=costs, names=names, sol=snap.sol, cost_quality=quality)
+            report = {"version": "report.v2", "study_id": s["id"], "rule": s["rule"], "rule_sha256": rule.sha256(),
                       "plain_text": describe(rule), "snapshot": snap.id, "engine": c["engine"], "seed": c["seed"],
                       "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"],
                       "commitment": {"commit": c, "commit_sha256": s["commit_sha256"], "memo": expected,
@@ -321,6 +326,45 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         if saved is None:
             raise HTTPException(404, "no report for that study")
         return saved
+
+    def chart_spec(sid: str, chart_id: str, pool: str | None) -> dict:
+        saved = report(sid)
+        if chart_id not in charts.CATALOG:
+            raise HTTPException(404, {"message": "no such chart", "catalog": list(charts.CATALOG)})
+        if chart_id != "G7":
+            return charts.spec(saved, chart_id)
+        rule = parse(saved["rule"])
+        p = panel(rule.bar_seconds)
+        series = next((x for x in p.pools if x.address == pool), None)
+        if series is None:
+            raise HTTPException(404, "pool not in this snapshot")
+        _, cut, hi = scope(rule)["_bars"]
+        a, b = max(cut - series.start, 0), min(hi - series.start, len(series))
+        ts = [p.ts(series.start + i) for i in range(a, b)]
+        return {**charts.spec(saved, "G7", pool=pool, candles=(ts, series.close[a:b])), "pool_name": names.get(pool, "")}
+
+    @app.get("/api/reports/{sid}/charts/{chart_id}")
+    def chart(sid: str, chart_id: str, pool: str | None = None, format: str = "json"):
+        """One chart of a stored report, as data (json), table (csv) or image (png). Never recomputes the run."""
+        s = chart_spec(sid, chart_id, pool)
+        name = f"veredicto-{sid}-{chart_id}"
+        if format == "csv":
+            return Response(charts.to_csv(charts.csv_rows(s)), media_type="text/csv",
+                            headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
+        if format == "png":
+            return Response(charts.png(s), media_type="image/png", headers={"Content-Disposition": f'inline; filename="{name}.png"'})
+        return s
+
+    @app.get("/api/reports/{sid}/export")
+    def export(sid: str, what: str = "report"):
+        """The whole report as JSON, or its trades as CSV."""
+        saved = report(sid)
+        if what == "trades":
+            cols = list(saved["trades"][0]) if saved["trades"] else ["pool"]
+            body = charts.to_csv([cols] + [[t[c] for c in cols] for t in saved["trades"]])
+            return Response(body, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="veredicto-{sid}-trades.csv"'})
+        return Response(verdict.dumps(saved), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="veredicto-{sid}-report.json"'})
 
     @app.post("/api/reports/{sid}/explain")
     def explain(sid: str, body: ExplainIn):

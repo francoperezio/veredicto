@@ -111,3 +111,16 @@ tbody th { font-weight: 600; white-space: nowrap; }
   aside nav { max-height: 9rem; }
   table, thead, tbody, tr, th, td { display: block; } thead { display: none; } tr { border-top: 1px solid var(--line); padding: .4rem 0; } th, td { border: 0; padding: .1rem 0; }
 }
+
+.report > section { padding: .9rem 0; border-top: 1px solid var(--line); } .report > section:first-child { border-top: 0; padding-top: 0; }
+.chart { margin: 1rem 0; } .chart svg { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.chart figcaption { margin-bottom: .35rem; } .chart .unit { color: var(--muted); font-size: .85rem; margin-left: .4rem; }
+.chart text { font-size: 11px; fill: #55555a; } .chart .mark { fill: var(--ink); font-size: 11px; }
+.chart .axes line { stroke: #ececef; } .chart .axes .zero { stroke: #9a9aa0; } .chart .band { fill: #8a8a8f; fill-opacity: .18; }
+.chart .pick { cursor: pointer; } .chart .look { color: var(--muted); font-size: .9rem; margin: .35rem 0 0; }
+.legend { display: flex; flex-wrap: wrap; gap: .9rem; font-size: .82rem; color: var(--muted); margin: .3rem 0 0; }
+.swatch { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin-right: .35rem; } .swatch.band { height: 9px; background: #8a8a8f33; }
+.downloads { font-size: .85rem; margin: .2rem 0 0; } .attribution { font-size: .9rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem; padding-top: .9rem; border-top: 1px solid var(--line); } .tabs .current { background: var(--ink); color: #fff; }
+.tab { padding-top: .6rem; } .scroll { overflow: auto; max-height: 420px; } .up { color: #1a7f4b; } .down { color: #b3261e; }
+button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }

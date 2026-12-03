@@ -4,7 +4,9 @@
     python -m engine.snapshot verify --path fixtures   recompute every hash
     python -m engine.snapshot id --path fixtures
 
-Layout: pools.parquet, ohlcv_1h.parquet, manifest.json.
+    python -m engine.snapshot sol --path fixtures      add the daily SOL price (for the beta in the report)
+
+Layout: pools.parquet, ohlcv_1h.parquet, optionally sol_daily.parquet, manifest.json.
 data_snapshot_id = SHA-256 of manifest.json. Same id + same rule + same seed = same result.
 """
 import argparse
@@ -20,6 +22,7 @@ from engine.config import DATA_DIR
 from engine.fees import fee_for
 
 FILES = ["pools.parquet", "ohlcv_1h.parquet"]
+SOL = "sol_daily.parquet"
 HOUR = 3600
 
 
@@ -27,13 +30,18 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write(out: Path, pools: pd.DataFrame, candles: pd.DataFrame, end_ts: int, source: str) -> str:
+def write(out: Path, pools: pd.DataFrame, candles: pd.DataFrame, end_ts: int, source: str,
+          sol: pd.DataFrame | None = None) -> str:
     """Write a snapshot from in-memory frames. Returns its id."""
     out.mkdir(parents=True, exist_ok=True)
     pools = pools.sort_values("address").reset_index(drop=True)
     candles = candles.sort_values(["address", "ts"]).reset_index(drop=True)
     pools.to_parquet(out / "pools.parquet", index=False)
     candles.to_parquet(out / "ohlcv_1h.parquet", index=False)
+    files = list(FILES)
+    if sol is not None and len(sol):
+        sol.sort_values("ts").reset_index(drop=True).to_parquet(out / SOL, index=False)
+        files.append(SOL)
     manifest = {
         "version": "snapshot.v1",
         "source": source,
@@ -41,7 +49,7 @@ def write(out: Path, pools: pd.DataFrame, candles: pd.DataFrame, end_ts: int, so
         "start_ts": int(candles.ts.min()) if len(candles) else int(end_ts),
         "pools": int(len(pools)),
         "candles": int(len(candles)),
-        "files": [{"path": f, "sha256": _sha(out / f)} for f in FILES],
+        "files": [{"path": f, "sha256": _sha(out / f)} for f in files],
     }
     (out / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")))
     return snapshot_id(out)
@@ -85,6 +93,7 @@ class Snapshot:
     start_ts: int
     pools: pd.DataFrame     # address, dex, name, created_at, first_seen_at, fee
     candles: pd.DataFrame   # address, ts, open, high, low, close, volume (USD), hourly, gaps omitted
+    sol: pd.DataFrame | None = None     # ts (UTC day), close: SOL in USD, when the snapshot carries it
 
 
 def load(path: Path) -> Snapshot:
@@ -93,12 +102,21 @@ def load(path: Path) -> Snapshot:
         raise ValueError(f"snapshot at {path} does not match its manifest")
     m = json.loads((path / "manifest.json").read_text())
     return Snapshot(snapshot_id(path), m["end_ts"], m["start_ts"],
-                    pd.read_parquet(path / "pools.parquet"), pd.read_parquet(path / "ohlcv_1h.parquet"))
+                    pd.read_parquet(path / "pools.parquet"), pd.read_parquet(path / "ohlcv_1h.parquet"),
+                    pd.read_parquet(path / SOL) if any(f["path"] == SOL for f in m["files"]) else None)
+
+
+def add_sol(cg, path: Path) -> str:
+    """Download the daily SOL price for the snapshot's period and rewrite the snapshot with it. New id."""
+    s = load(path)
+    sol = pd.DataFrame(cg.sol_daily(s.start_ts - 2 * 86400, s.end_ts), columns=["ts", "close"])
+    source = json.loads((Path(path) / "manifest.json").read_text())["source"]
+    return write(Path(path), s.pools, s.candles, s.end_ts, source, sol[sol.ts < s.end_ts])
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "verify", "id", "status"])
+    ap.add_argument("cmd", choices=["build", "verify", "id", "status", "sol"])
     ap.add_argument("--path", default=None)
     ap.add_argument("--name", default="main")
     a = ap.parse_args()
@@ -109,6 +127,10 @@ if __name__ == "__main__":
         ok = verify(path)
         print("OK" if ok else "MISMATCH", snapshot_id(path))
         raise SystemExit(0 if ok else 1)
+    elif a.cmd == "sol":
+        from engine.cg import Coingecko
+
+        print(add_sol(Coingecko(), path))
     elif a.cmd == "id":
         print(snapshot_id(path))
     else:

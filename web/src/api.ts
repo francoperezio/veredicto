@@ -31,7 +31,8 @@ export type Report = { verdict: "holds" | "does_not_hold" | "insufficient_data";
   final_period: { from: string; to: string }; note: string; rule: Rule; rule_sha256: string; plain_text: string;
   exploratory_runs: number; rules_tried: number; snapshot: string; engine: string;
   commitment: { commit_sha256: string; memo: string; signature: string; signer: string; signed_by_server: boolean; signed_by: string;
-    slot: number; block_time: number; cluster: string; explorer_url: string; what_it_proves: string } };
+    slot: number; block_time: number; cluster: string; explorer_url: string; what_it_proves: string };
+  study_id: string; seed: number; [k: string]: any };
 export type Message = { id: number; role: string; kind: "text" | "rule" | "proposal" | "questions" | "manual" | "note" | "exploration" | "freeze" | "report"; content: any; created_at: number };
 export type Study = { id: string; title: string; status: "draft" | "frozen" | "done"; rule: Rule | null; counters: Counters;
   messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string };
@@ -84,5 +85,6 @@ export const api = {
     if (!r.ok) throw new ApiError(r.status, data?.detail ?? r.statusText);
     return data.text as string;
   },
+  chart: (study_id: string, id: string, pool?: string) => call<any>("GET", `/reports/${study_id}/charts/${id}${pool ? `?pool=${pool}` : ""}`),
   verify: (signature: string) => call<Verification>("GET", `/verify/${signature}`),
 };
