@@ -79,6 +79,15 @@ def connect(path: Path | str):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         db = _PerThread(path)
     db.executescript(SCHEMA)
+    for column in ("owner_key TEXT NOT NULL DEFAULT ''",      # hash of the access key that owns the study ('' = no key)
+                   "archived INTEGER NOT NULL DEFAULT 0",
+                   "parent_id TEXT",                           # the study this one was duplicated from
+                   "inherited_hashes_json TEXT"):              # rules tried in its ancestors that have no exploration row
+        try:
+            db.execute(f"ALTER TABLE studies ADD COLUMN {column}")
+        except sqlite3.OperationalError:                       # the column is already there
+            pass
+    db.commit()
     return db
 
 
@@ -86,11 +95,32 @@ def _now(now=None) -> int:
     return int(now if now is not None else time.time())
 
 
-def create_study(db, title: str, now=None) -> str:
+def create_study(db, title: str, now=None, owner: str = "") -> str:
     sid = uuid.uuid4().hex[:12]
-    db.execute("INSERT INTO studies (id, title, created_at, updated_at) VALUES (?,?,?,?)", (sid, title, _now(now), _now(now)))
+    db.execute("INSERT INTO studies (id, title, owner_key, created_at, updated_at) VALUES (?,?,?,?,?)", (sid, title, owner, _now(now), _now(now)))
     db.commit()
     return sid
+
+
+def duplicate(db, sid: str, owner: str = "", now=None) -> str:
+    """A new draft with the same rule. It inherits every exploration and every rule tried, so N keeps counting."""
+    src = get_study(db, sid)
+    new = create_study(db, f"Copy of {src['title']}"[:120], now, owner)
+    tried = set(src["inherited_hashes"])
+    if src["status"] != "draft" and src["commit"]:
+        tried.add(src["commit"]["rule_sha256"])
+    db.execute("UPDATE studies SET rule_json = ?, parent_id = ?, inherited_hashes_json = ? WHERE id = ?",
+               (json.dumps(src["rule"]) if src["rule"] else None, sid, json.dumps(sorted(tried)), new))
+    db.execute("INSERT INTO explorations (study_id, rule_sha256, created_at) SELECT ?, rule_sha256, created_at FROM explorations WHERE study_id = ? ORDER BY id",
+               (new, sid))
+    db.commit()
+    return new
+
+
+def set_archived(db, sid: str, archived: bool) -> None:
+    """Archiving hides a study from the list. Its thread, counters and report stay as they are."""
+    db.execute("UPDATE studies SET archived = ? WHERE id = ?", (int(archived), sid))
+    db.commit()
 
 
 def get_study(db, sid: str) -> dict | None:
@@ -100,14 +130,17 @@ def get_study(db, sid: str) -> dict | None:
     s = dict(row)
     s["rule"] = json.loads(s.pop("rule_json")) if s["rule_json"] else None
     s["commit"] = json.loads(s.pop("commit_json")) if s["commit_json"] else None
-    s["signed_by_server"] = bool(s["signed_by_server"])
+    s["signed_by_server"], s["archived"] = bool(s["signed_by_server"]), bool(s["archived"])
+    s["inherited_hashes"] = json.loads(s.pop("inherited_hashes_json") or "[]")
     s["counters"] = counters(db, sid)
     return s
 
 
-def list_studies(db) -> list[dict]:
-    rows = db.execute("SELECT id, title, status, created_at, updated_at FROM studies ORDER BY updated_at DESC, id").fetchall()
-    return [dict(r) for r in rows]
+def list_studies(db, owner: str = "", archived: bool = False) -> list[dict]:
+    """The studies of one access key. Archived ones only when asked for."""
+    rows = db.execute("""SELECT id, title, status, archived, parent_id, created_at, updated_at FROM studies
+                         WHERE owner_key = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, id""", (owner, int(archived))).fetchall()
+    return [{**dict(r), "archived": bool(r["archived"])} for r in rows]
 
 
 def set_rule(db, sid: str, rule: dict, now=None) -> None:
@@ -143,7 +176,10 @@ def record_exploration(db, sid: str, rule_sha256: str, now=None) -> dict:
 
 
 def explored_hashes(db, sid: str) -> list[str]:
-    return [r[0] for r in db.execute("SELECT DISTINCT rule_sha256 FROM explorations WHERE study_id = ? ORDER BY 1", (sid,))]
+    """Every rule tried in this study and, for a duplicate, in the studies it comes from."""
+    own = {r[0] for r in db.execute("SELECT DISTINCT rule_sha256 FROM explorations WHERE study_id = ?", (sid,))}
+    row = db.execute("SELECT inherited_hashes_json FROM studies WHERE id = ?", (sid,)).fetchone()
+    return sorted(own | set(json.loads(row[0] or "[]") if row else []))
 
 
 def counters(db, sid: str, frozen_rule_sha256: str | None = None) -> dict:

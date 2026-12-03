@@ -3,15 +3,18 @@
     uv run uvicorn api.main:app --reload                 real snapshot (data/snapshots/main)
     VEREDICTO_SNAPSHOT=fixtures uv run uvicorn api.main:app     offline demo, no API key
 """
+import contextlib
+import hashlib
 import os
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
+import mcp_server
 from api import voice
 from api.solana import Chain
 from engine import commit as commitment
@@ -76,6 +79,16 @@ class VerdictIn(BaseModel):
     signature: str | None = None  # omit when the server signs
 
 
+class ArchiveIn(BaseModel):
+    archived: bool = True
+
+
+def owner_of(x_veredicto_key: str = Header("")) -> str:
+    """The caller's identity: a hash of the access key they send, '' without one. The key itself is never stored."""
+    key = x_veredicto_key.strip()
+    return hashlib.sha256(key.encode()).hexdigest()[:32] if key else ""
+
+
 def rule_errors(e: ValidationError) -> list[dict]:
     out = []
     for err in e.errors():
@@ -99,7 +112,15 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
     db = store.connect(db_path or DATA_DIR / "veredicto.sqlite")
     chain = chain or Chain()
     panels: dict[int, Panel] = {}
-    app = FastAPI(title="Veredicto")
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_):
+        async with mcp.session_manager.run():       # the MCP endpoint needs its session manager running
+            yield
+
+    app = FastAPI(title="Veredicto", lifespan=lifespan)
+    mcp = mcp_server.build(app)
+    app.router.routes.extend(mcp_server.http_routes(mcp))
 
     def panel(bar_seconds: int) -> Panel:
         if bar_seconds not in panels:
@@ -116,6 +137,13 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         s = store.get_study(db, sid)
         if s is None:
             raise HTTPException(404, "study not found")
+        return s
+
+    def own(sid: str, owner: str) -> dict:
+        """The study, for a call that changes it: only the access key that created it may."""
+        s = study_or_404(sid)
+        if s["owner_key"] != owner:
+            raise HTTPException(403, "this study belongs to another access key: you can read it, or duplicate it into yours")
         return s
 
     def scope(rule: Rule) -> dict:
@@ -141,6 +169,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         s = study_or_404(sid)
         s["messages"] = store.messages(db, sid)
         s["has_report"] = store.report_of_study(db, sid) is not None
+        s.pop("owner_key")
         if s["signature"]:
             s["explorer_url"] = chain.explorer_url(s["signature"])
         return s
@@ -160,12 +189,29 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
     # --- studies and their thread ---------------------------------------------------------------
 
     @app.get("/api/studies")
-    def studies():
-        return {"studies": store.list_studies(db)}
+    def studies(archived: bool = False, owner: str = Depends(owner_of)):
+        return {"studies": store.list_studies(db, owner, archived)}
 
     @app.post("/api/studies")
-    def new_study(body: StudyIn):
-        return study_view(store.create_study(db, body.title.strip() or "New study"))
+    def new_study(body: StudyIn, owner: str = Depends(owner_of)):
+        return study_view(store.create_study(db, body.title.strip() or "New study", owner=owner))
+
+    @app.post("/api/studies/{sid}/duplicate")
+    def duplicate(sid: str, owner: str = Depends(owner_of)):
+        """A variant starts as a new study: same rule, the counters of the original, a thread of its own."""
+        src = study_or_404(sid)
+        new = store.duplicate(db, sid, owner)
+        judged = store.report_of_study(db, sid) is not None
+        store.add_message(db, new, "system", "note", {"text": f"Duplicated from the study \"{src['title']}\". It inherits its {src['counters']['runs']} exploratory runs and "
+                          f"{len(store.explored_hashes(db, new))} rules tried." + (" The final period of this data was already judged there: a verdict here reuses it, and the report will say so." if judged else "")})
+        if src["rule"]:
+            store.add_message(db, new, "system", "rule", rule_card(parse(src["rule"])))
+        return study_view(new)
+
+    @app.post("/api/studies/{sid}/archive")
+    def archive(sid: str, body: ArchiveIn, owner: str = Depends(owner_of)):
+        store.set_archived(db, own(sid, owner)["id"], body.archived)
+        return study_view(sid)
 
     @app.get("/api/studies/{sid}")
     def study(sid: str):
@@ -207,10 +253,10 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                               "reason": out.get("reason", "That could not be turned into a rule. Fill the fields.")})
 
     @app.post("/api/studies/{sid}/messages")
-    def post_message(sid: str, body: MessageIn):
+    def post_message(sid: str, body: MessageIn, owner: str = Depends(owner_of)):
         """A rule message validates the rule, makes it the study's rule and answers with its card.
         A text message goes through the translator while the study is a draft."""
-        s = study_or_404(sid)
+        s = own(sid, owner)
         if body.kind == "rule":
             if s["status"] != "draft":
                 raise HTTPException(409, "the study is frozen: its rule cannot change")
@@ -242,8 +288,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         return rule_card(parse_or_422(body.rule))
 
     @app.post("/api/rules/explore")
-    def explore(body: StudyRef):
-        s = study_or_404(body.study_id)
+    def explore(body: StudyRef, owner: str = Depends(owner_of)):
+        s = own(body.study_id, owner)
         if s["status"] != "draft":
             raise HTTPException(409, "the study is frozen: exploration is over")
         if not s["rule"]:
@@ -260,9 +306,9 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         return out
 
     @app.post("/api/rules/freeze")
-    def freeze(body: FreezeIn):
+    def freeze(body: FreezeIn, owner: str = Depends(owner_of)):
         """Lock the rule and return what has to be signed on Solana. Nothing runs here."""
-        s = study_or_404(body.study_id)
+        s = own(body.study_id, owner)
         if s["status"] != "draft":
             if s["status"] == "frozen":
                 return freeze_card(s)
@@ -290,12 +336,13 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                 "estimated_fee_sol": 0.000005, "signature": s["signature"]}
 
     @app.post("/api/rules/verdict")
-    def run_verdict(body: VerdictIn):
+    def run_verdict(body: VerdictIn, owner: str = Depends(owner_of)):
         """Runs the final period once, and only with a confirmed Memo that carries this rule's fingerprint."""
         s = study_or_404(body.study_id)
         saved = store.report_of_study(db, s["id"])
         if saved is not None:
             return saved
+        own(s["id"], owner)
         if s["status"] != "frozen":
             raise HTTPException(409, "freeze the rule first")
         signature = body.signature or s["signature"]
@@ -321,6 +368,12 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         rule, c = parse(s["rule"]), s["commit"]
         counters = store.counters(db, s["id"], rule.sha256())
 
+        parent = store.get_study(db, s["parent_id"]) if s["parent_id"] else None
+        reuse = None
+        if parent and store.report_of_study(db, parent["id"]) is not None:
+            reuse = {"parent_study": parent["id"], "parent_title": parent["title"],
+                     "note": "The final period of this data was already judged in the study this one was duplicated from. This verdict is not independent of that one."}
+
         def compute() -> str:
             p = panel(rule.bar_seconds)
             _, cut, hi = scope(rule)["_bars"]
@@ -328,7 +381,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                                    costs=costs, names=names, sol=snap.sol, cost_quality=quality)
             report = {"version": "report.v2", "study_id": s["id"], "rule": s["rule"], "rule_sha256": rule.sha256(),
                       "plain_text": describe(rule), "snapshot": snap.id, "engine": c["engine"], "seed": c["seed"],
-                      "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"],
+                      "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"], "final_period_reuse": reuse,
                       "commitment": {"commit": c, "commit_sha256": s["commit_sha256"], "memo": expected,
                                      "signature": signature, "signer": s["signer"], "signed_by_server": s["signed_by_server"],
                                      "signed_by": "signed by the server, not by the user" if s["signed_by_server"] else "signed by the user's wallet",

@@ -108,6 +108,7 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
         <h3>Attempts</h3>
         <p className="counters">Exploratory runs before freezing: <strong>{r.exploratory_runs}</strong> · Different rules tried (N): <strong>{r.rules_tried}</strong></p>
         <p className="hint">{r.attempts.note}</p>
+        {r.final_period_reuse && <p id="reuse" className="badge warn" style={{ textTransform: "none" }}>{r.final_period_reuse.note}</p>}
       </section>
 
       <section id="s-limits">

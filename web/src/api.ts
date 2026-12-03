@@ -35,8 +35,8 @@ export type Report = { verdict: "holds" | "does_not_hold" | "insufficient_data";
   study_id: string; seed: number; [k: string]: any };
 export type Message = { id: number; role: string; kind: "text" | "rule" | "proposal" | "questions" | "manual" | "note" | "exploration" | "freeze" | "report"; content: any; created_at: number };
 export type Study = { id: string; title: string; status: "draft" | "frozen" | "done"; rule: Rule | null; counters: Counters;
-  messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string };
-export type StudyRow = { id: string; title: string; status: string; updated_at: number };
+  messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string; archived: boolean; parent_id: string | null };
+export type StudyRow = { id: string; title: string; status: string; updated_at: number; archived: boolean };
 export type DataStatus = { snapshot: string; from: string; to: string; pools: number; dead_pools: number; candles: number;
   dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean };
 export type Verification = { result: "match" | "no match"; match: boolean; signature: string; memo_on_chain: string | null;
@@ -52,10 +52,20 @@ export class ApiError extends Error {
   }
 }
 
+// The access key groups a person's studies, here and in the MCP server. It is made on the first visit and kept in this browser.
+export const accessKey = {
+  get: (): string => {
+    let k = localStorage.getItem("veredicto:key");
+    if (!k) { k = crypto.randomUUID().replace(/-/g, ""); localStorage.setItem("veredicto:key", k); }
+    return k;
+  },
+  set: (k: string) => localStorage.setItem("veredicto:key", k.trim()),
+};
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const r = await fetch(`/api${path}`, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: { "X-Veredicto-Key": accessKey.get(), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => null);
@@ -65,7 +75,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   status: () => call<DataStatus>("GET", "/data/status"),
-  studies: () => call<{ studies: StudyRow[] }>("GET", "/studies").then((r) => r.studies),
+  studies: (archived = false) => call<{ studies: StudyRow[] }>("GET", `/studies${archived ? "?archived=true" : ""}`).then((r) => r.studies),
+  duplicate: (id: string) => call<Study>("POST", `/studies/${id}/duplicate`),
+  archive: (id: string, archived: boolean) => call<Study>("POST", `/studies/${id}/archive`, { archived }),
   newStudy: (title: string) => call<Study>("POST", "/studies", { title }),
   study: (id: string) => call<Study>("GET", `/studies/${id}`),
   sendText: (id: string, text: string) => call<Study>("POST", `/studies/${id}/messages`, { kind: "text", text }),

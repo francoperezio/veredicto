@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, Verification, api } from "./api";
+import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, day, short } from "./cards";
 import { ReportView } from "./Report";
 import { useDictation } from "./voice";
@@ -31,10 +31,14 @@ function Workspace() {
     history.pushState(null, "", id ? `/s/${id}` : "/");
     setStudy(id ? await api.study(id) : null);
   }, []);
+  const [archived, setArchived] = useState(false);
+  const [key, setKey] = useState(accessKey.get);
   const refresh = useCallback(async (id: string) => {
-    const [s, list] = await Promise.all([api.study(id), api.studies()]);
+    const [s, list] = await Promise.all([api.study(id), api.studies(archived)]);
     setStudy(s); setRows(list);
-  }, []);
+  }, [archived]);
+  const go = useCallback(async (id: string) => { setRows(await api.studies(archived)); await open(id); }, [archived, open]);
+  useEffect(() => { api.studies(archived).then(setRows).catch(() => {}); }, [archived, key]);
 
   useEffect(() => {
     (async () => {
@@ -59,11 +63,20 @@ function Workspace() {
         <nav aria-label="Studies">
           {rows.map((r) => (
             <a key={r.id} href={`/s/${r.id}`} className={study?.id === r.id ? "study current" : "study"} onClick={(e) => { e.preventDefault(); open(r.id); }}>
-              <span>{r.title}</span><small>{r.status === "done" ? "verdict" : r.status}</small>
+              <span>{r.title}</span><small>{r.archived ? "archived · " : ""}{r.status === "done" ? "verdict" : r.status}</small>
             </a>
           ))}
           {rows.length === 0 && <p className="hint">No studies yet.</p>}
         </nav>
+        <label className="check"><input id="show-archived" type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived</label>
+        <details className="key">
+          <summary>Access key</summary>
+          <p className="hint">Your studies are listed under this key. Use the same key in another browser or in the MCP server (header X-Veredicto-Key) to see them there.</p>
+          <form onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("key") as string; if (v.trim()) { accessKey.set(v); setKey(v.trim()); open(null); } }}>
+            <input id="access-key" name="key" className="mono" defaultValue={key} key={key} aria-label="Access key" autoComplete="off" spellCheck={false} />
+            <button>Use this key</button>
+          </form>
+        </details>
         <footer className="data">
           <p><strong>{status.pools}</strong> Solana pools, <strong>{status.dead_pools}</strong> dead</p>
           <p>{day(status.from)} to {day(status.to)}</p>
@@ -71,7 +84,7 @@ function Workspace() {
         </footer>
       </aside>
       <main>
-        {study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} /> : <Welcome status={status} />}
+        {study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} /> : <Welcome status={status} />}
       </main>
     </div>
   );
@@ -88,7 +101,7 @@ function Welcome({ status }: { status: DataStatus }) {
   );
 }
 
-function Thread({ study, status, refresh }: { study: Study; status: DataStatus; refresh: () => Promise<void> }) {
+function Thread({ study, status, refresh, go }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void> }) {
   const [editing, setEditing] = useState<Rule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -199,7 +212,12 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
       <header className="thread-head">
         <h1>{study.title}</h1>
         <span className={`badge ${study.status}`}>{study.status === "done" ? "verdict" : study.status}</span>
+        {study.archived && <span className="badge">archived</span>}
         {study.counters.runs > 0 && <CountersLine c={study.counters} />}
+        <span className="actions tools">
+          <button id="duplicate" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate as a new study</button>
+          <button id="archive" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
+        </span>
       </header>
 
       {study.messages.map((msg) => <div key={msg.id} className={`msg ${msg.role}`}>{render(msg)}</div>)}

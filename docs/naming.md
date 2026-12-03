@@ -68,3 +68,18 @@ The spec is written in Spanish; this repo is in English. Criterion ids (H3.1, H4
 | `GET /verificar/:firma` | `GET /api/verify/:signature` (page: `/verify/:signature`) |
 | `GET /datos/estado` | `GET /api/data/status` |
 | `/estudios`, `/estudios/:id`, `/estudios/:id/mensajes` | `/api/studies`, `/api/studies/:id`, `/api/studies/:id/messages` |
+
+## MCP tools (spec 17.2)
+
+| Spec | Code |
+|---|---|
+| `traducir_regla` | `translate_rule` |
+| `validar_regla` | `validate_rule` |
+| `explorar_regla` | `explore_rule` |
+| `congelar_regla` | `freeze_rule` |
+| `pedir_veredicto` | `request_verdict` |
+| `generar_grafico` | `make_chart` |
+| `consultar_analogos` | `query_analogs` |
+| `listar_estudios` | `list_studies` |
+| `ver_estudio` | `get_study` |
+| `python -m mcp.prueba recorrido` / `herramientas` | `python -m mcp_server.check walkthrough` / `tools` (the package is `mcp_server` because `mcp` is the SDK) |

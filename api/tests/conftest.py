@@ -4,37 +4,11 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from api.fakes import SERVER_WALLET, USER_WALLET, FakeChain  # noqa: F401
 from api.main import create_app
 from engine.config import FIXTURES_DIR, ROOT
 
 EXAMPLE = json.loads((ROOT / "examples" / "volume_spike.json").read_text())
-USER_WALLET = "UserWa11et1111111111111111111111111111111111"
-SERVER_WALLET = "ServerWa11et11111111111111111111111111111111"
-
-
-class FakeChain:
-    """Stands in for the Solana RPC: transactions are whatever the test puts in `txs`."""
-    cluster = "devnet"
-
-    def __init__(self):
-        self.txs, self.sent = {}, 0
-
-    def get_memo(self, signature):
-        return self.txs.get(signature)
-
-    def put(self, signature, memo, signer=USER_WALLET, block_time=1_796_000_000, slot=123):
-        self.txs[signature] = {"memo": memo, "signers": [signer], "block_time": block_time, "slot": slot}
-
-    def server_address(self):
-        return SERVER_WALLET
-
-    def send_memo(self, text):
-        self.sent += 1
-        self.put(f"server-sig-{self.sent}", text, SERVER_WALLET)
-        return f"server-sig-{self.sent}"
-
-    def explorer_url(self, signature):
-        return f"https://explorer.solana.com/tx/{signature}?cluster=devnet"
 
 
 @pytest.fixture

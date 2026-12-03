@@ -15,13 +15,14 @@ dependencies = [
   "anthropic>=2.17.0",
   "python-multipart>=0.0.34",
   "matplotlib>=3.11.2",
+  "mcp>=2.3.0",
 ]
 
 [dependency-groups]
 dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]
-testpaths = ["engine/tests", "api/tests"]
+testpaths = ["engine/tests", "api/tests", "mcp_server/tests"]
 addopts = "-q"
 markers = [
   "h1: milestone 1, data verification (hits the live API)",
