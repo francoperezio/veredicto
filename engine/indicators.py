@@ -47,12 +47,12 @@ def compute(p: PoolSeries, indicator: str, window: int, params: dict | None = No
             f, sl = tx.exponential_moving_average_n(s(c), fast), tx.exponential_moving_average_n(s(c), slow)
         else:
             f, sl = tx.moving_average(s(c), fast), tx.moving_average(s(c), slow)
-        out = (f / sl - 1).to_numpy()
+        out = (f / sl - 1).to_numpy(copy=True)
         out[:slow - 1] = np.nan
         return out
     if indicator == "macd":                   # histogram (MACD line - signal line) over the close
         fast, slow, signal = int(params.get("fast", 12)), int(params.get("slow", 26)), int(params.get("signal", 9))
-        out = ((tx.macd(s(c), fast, slow, 1) - tx.macd(s(c), fast, slow, signal)) / s(c)).to_numpy()
+        out = ((tx.macd(s(c), fast, slow, 1) - tx.macd(s(c), fast, slow, signal)) / s(c)).to_numpy(copy=True)
         out[:slow + signal - 2] = np.nan
         return out
     if indicator == "bollinger":              # position inside the bands: 0 = lower band, 1 = upper band

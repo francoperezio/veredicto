@@ -1,0 +1,60 @@
+{
+  "name": "Volume spike, with assumptions",
+  "timeframe": "1h",
+  "universe": {
+    "dexes": [
+      "raydium",
+      "raydium-clmm",
+      "raydium-launchlab",
+      "orca",
+      "meteora",
+      "meteora-dbc",
+      "meteora-damm-v2",
+      "meteora-dlmm-pro",
+      "pump-fun",
+      "pumpswap"
+    ],
+    "min_volume_24h_usd": 5000,
+    "min_pool_age_hours": 24,
+    "period": {
+      "from": "2026-06-07",
+      "to": "2026-12-03"
+    }
+  },
+  "entry": {
+    "logic": "all",
+    "conditions": [
+      {
+        "indicator": "volume_ratio",
+        "window": 24,
+        "operator": ">",
+        "value": 3
+      },
+      {
+        "indicator": "return",
+        "window": 4,
+        "operator": ">",
+        "value": 0.05
+      }
+    ]
+  },
+  "exit": {
+    "max_bars": 24,
+    "stop_loss_pct": 8,
+    "take_profit_pct": 15
+  },
+  "sizing": {
+    "notional_usd": 200,
+    "max_open_positions": 5,
+    "max_pct_bar_volume": 5,
+    "cooldown_bars": 6
+  },
+  "original_text": "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours. USD 200 per trade, up to 5 positions.",
+  "assumptions": [
+    {
+      "field": "exit.max_bars",
+      "value": 24,
+      "reason": "You did not say when to sell if neither target is hit, so the position closes after 24 hours."
+    }
+  ]
+}

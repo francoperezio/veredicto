@@ -55,3 +55,16 @@ The spec is written in Spanish; this repo is in English. Criterion ids (H3.1, H4
 | `make verificar H=N` | `make verify H=N` |
 | `make verificar-hasta H=N` | `make verify-through H=N` |
 | `docs/verificacion/` | `docs/verification/` |
+
+## API routes
+
+| Spec (16.3) | Here |
+|---|---|
+| `POST /reglas/validar` | `POST /api/rules/validate` |
+| `POST /reglas/explorar` | `POST /api/rules/explore` |
+| `POST /reglas/congelar` | `POST /api/rules/freeze` |
+| `POST /reglas/veredicto` | `POST /api/rules/verdict` |
+| `GET /informes/:id` | `GET /api/reports/:study_id` |
+| `GET /verificar/:firma` | `GET /api/verify/:signature` (page: `/verify/:signature`) |
+| `GET /datos/estado` | `GET /api/data/status` |
+| `/estudios`, `/estudios/:id`, `/estudios/:id/mensajes` | `/api/studies`, `/api/studies/:id`, `/api/studies/:id/messages` |

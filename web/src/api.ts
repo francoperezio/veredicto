@@ -1,0 +1,78 @@
+export type Condition = { indicator: string; window: number; params?: Record<string, number | string> | null; operator: string; value: number };
+export type Assumption = { field: string; value: unknown; reason: string };
+export type Rule = {
+  version?: string;
+  name: string;
+  timeframe: string;
+  universe: {
+    network?: string; dexes: string[]; min_volume_24h_usd: number; min_pool_age_hours: number;
+    max_pool_age_hours?: number | null; include_dead_pools?: boolean; period: { from: string; to: string };
+  };
+  entry: { logic: string; conditions: Condition[] };
+  exit: { max_bars: number; stop_loss_pct?: number | null; take_profit_pct?: number | null; trailing_stop_pct?: number | null };
+  sizing: { notional_usd: number; max_open_positions: number; max_pct_bar_volume: number; cooldown_bars: number };
+  assumptions?: Assumption[];
+  original_text?: string;
+};
+export type FieldError = { field: string; message: string };
+export type Scope = { pools: number; dead_pools: number; bars: number; timeframe: string; from: string; to: string;
+  development: { from: string; to: string }; final: { from: string; to: string } };
+export type RuleCard = { valid: boolean; rule: Rule; rule_sha256: string; plain_text: string; scope: Scope };
+export type Counters = { runs: number; rules_tried: number; limit_per_hour: number };
+export type Metrics = { trades: number; days: number; net_pnl_usd: number; period_return: number; annual_return: number;
+  sharpe: number; max_drawdown: number; win_rate: number; trades_in_dead_pools: number; forced_liquidations: number;
+  pools_in_scope: number; dead_pools_in_scope: number; costs_usd: { fees: number; impact: number; network: number } };
+export type Exploration = { label: string; period: { from: string; to: string }; metrics: Metrics;
+  equity_curve: { ts: number; net_pnl_usd: number }[]; rule_sha256: string; counters: Counters };
+export type FreezeCard = { study_id: string; commit: Record<string, unknown>; commit_sha256: string; memo: string;
+  memo_program: string; signer: string; signed_by_server: boolean; cluster: string; estimated_fee_sol: number; signature: string | null };
+export type Test = { id: string; name: string; passed: boolean; [k: string]: unknown };
+export type Report = { verdict: "holds" | "does_not_hold" | "insufficient_data"; reasons: string[]; tests: Test[]; metrics: Metrics;
+  final_period: { from: string; to: string }; note: string; rule: Rule; rule_sha256: string; plain_text: string;
+  exploratory_runs: number; rules_tried: number; snapshot: string; engine: string;
+  commitment: { commit_sha256: string; memo: string; signature: string; signer: string; signed_by_server: boolean; signed_by: string;
+    slot: number; block_time: number; cluster: string; explorer_url: string; what_it_proves: string } };
+export type Message = { id: number; role: string; kind: "text" | "rule" | "exploration" | "freeze" | "report"; content: any; created_at: number };
+export type Study = { id: string; title: string; status: "draft" | "frozen" | "done"; rule: Rule | null; counters: Counters;
+  messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string };
+export type StudyRow = { id: string; title: string; status: string; updated_at: number };
+export type DataStatus = { snapshot: string; from: string; to: string; pools: number; dead_pools: number; candles: number;
+  dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null };
+export type Verification = { result: "match" | "no match"; match: boolean; signature: string; memo_on_chain: string | null;
+  recomputed_sha256: string | null; block_time: number | null; slot: number | null; signer: string; signed_by: string; cluster: string;
+  explorer_url: string; study_id: string; plain_text: string; verdict: string };
+
+export class ApiError extends Error {
+  constructor(public status: number, public detail: any) {
+    super(typeof detail === "string" ? detail : detail?.message ?? "Request failed");
+  }
+  get errors(): FieldError[] {
+    return this.detail?.errors ?? [];
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(`/api${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new ApiError(r.status, data?.detail ?? r.statusText);
+  return data as T;
+}
+
+export const api = {
+  status: () => call<DataStatus>("GET", "/data/status"),
+  studies: () => call<{ studies: StudyRow[] }>("GET", "/studies").then((r) => r.studies),
+  newStudy: (title: string) => call<Study>("POST", "/studies", { title }),
+  study: (id: string) => call<Study>("GET", `/studies/${id}`),
+  sendText: (id: string, text: string) => call<Study>("POST", `/studies/${id}/messages`, { kind: "text", text }),
+  setRule: (id: string, rule: Rule) => call<Study>("POST", `/studies/${id}/messages`, { kind: "rule", rule }),
+  validate: (rule: Rule) => call<RuleCard>("POST", "/rules/validate", { rule }),
+  explore: (study_id: string) => call<Exploration>("POST", "/rules/explore", { study_id }),
+  freeze: (study_id: string, wallet?: string) => call<FreezeCard>("POST", "/rules/freeze", { study_id, wallet }),
+  verdict: (study_id: string, signature?: string) => call<Report>("POST", "/rules/verdict", { study_id, signature }),
+  report: (study_id: string) => call<Report>("GET", `/reports/${study_id}`),
+  verify: (signature: string) => call<Verification>("GET", `/verify/${signature}`),
+};

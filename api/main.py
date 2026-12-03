@@ -1,0 +1,318 @@
+"""HTTP API. One service: these routes plus the built web app.
+
+    uv run uvicorn api.main:app --reload                 real snapshot (data/snapshots/main)
+    VEREDICTO_SNAPSHOT=fixtures uv run uvicorn api.main:app     offline demo, no API key
+"""
+import os
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ValidationError
+
+from api.solana import Chain
+from engine import commit as commitment
+from engine import simulate, snapshot, store, verdict
+from engine.config import DATA_DIR, DEXES, FIXTURES_DIR, ROOT, load_env
+from engine.rule import INDICATORS, TIMEFRAMES, Rule, describe, parse
+from engine.universe import Panel
+
+
+class StudyIn(BaseModel):
+    title: str = "New study"
+
+
+class MessageIn(BaseModel):
+    kind: str = "text"            # text | rule
+    text: str | None = None
+    rule: dict | None = None
+
+
+class RuleIn(BaseModel):
+    rule: dict
+
+
+class StudyRef(BaseModel):
+    study_id: str
+
+
+class FreezeIn(BaseModel):
+    study_id: str
+    wallet: str | None = None     # the address that will sign; omit to use the server's fallback wallet
+
+
+class VerdictIn(BaseModel):
+    study_id: str
+    signature: str | None = None  # omit when the server signs
+
+
+def rule_errors(e: ValidationError) -> list[dict]:
+    out = []
+    for err in e.errors():
+        field = ".".join(str(x) for x in err["loc"]) or "rule"
+        out.append({"field": field, "message": err["msg"].removeprefix("Value error, ")})
+    return out
+
+
+def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = None, chain=None,
+               n_placebos: int = verdict.PLACEBOS) -> FastAPI:
+    load_env()
+    snapshot_path = Path(snapshot_path or os.environ.get("VEREDICTO_SNAPSHOT") or DATA_DIR / "snapshots" / "main")
+    if not (snapshot_path / "manifest.json").exists():
+        snapshot_path = FIXTURES_DIR
+    snap = snapshot.load(snapshot_path)
+    db = store.connect(db_path or DATA_DIR / "veredicto.sqlite")
+    chain = chain or Chain()
+    panels: dict[int, Panel] = {}
+    app = FastAPI(title="Veredicto")
+
+    def panel(bar_seconds: int) -> Panel:
+        if bar_seconds not in panels:
+            panels[bar_seconds] = Panel.from_snapshot(snap, bar_seconds=bar_seconds)
+        return panels[bar_seconds]
+
+    def parse_or_422(data: dict) -> Rule:
+        try:
+            return parse(data)
+        except ValidationError as e:
+            raise HTTPException(422, {"errors": rule_errors(e)})
+
+    def study_or_404(sid: str) -> dict:
+        s = store.get_study(db, sid)
+        if s is None:
+            raise HTTPException(404, "study not found")
+        return s
+
+    def scope(rule: Rule) -> dict:
+        p = panel(rule.bar_seconds)
+        lo, cut, hi = verdict.split(*simulate.period_bars(p, rule), p.bars_per_day)
+        if hi - lo < 10 * p.bars_per_day:
+            raise HTTPException(422, {"errors": [{"field": "universe.period", "message": "the period has fewer than 10 days of data in this snapshot"}]})
+        dead = p.dead_at_end()
+        inside = [i for i, x in enumerate(p.pools) if x.dex in rule.universe.dexes and x.start < hi and x.start + len(x) > lo]
+        iso = verdict._iso
+        return {"pools": len(inside), "dead_pools": int(sum(dead[i] for i in inside)), "bars": int(hi - lo),
+                "timeframe": rule.timeframe, "from": iso(p.ts(lo)), "to": iso(p.ts(hi)),
+                "development": {"from": iso(p.ts(lo)), "to": iso(p.ts(cut))},
+                "final": {"from": iso(p.ts(cut)), "to": iso(p.ts(hi))}, "_bars": (lo, cut, hi)}
+
+    def rule_card(rule: Rule) -> dict:
+        sc = scope(rule)
+        sc.pop("_bars")
+        return {"valid": True, "rule": rule.model_dump(by_alias=True), "rule_sha256": rule.sha256(),
+                "plain_text": describe(rule), "scope": sc}
+
+    def study_view(sid: str) -> dict:
+        s = study_or_404(sid)
+        s["messages"] = store.messages(db, sid)
+        s["has_report"] = store.report_of_study(db, sid) is not None
+        if s["signature"]:
+            s["explorer_url"] = chain.explorer_url(s["signature"])
+        return s
+
+    # --- data ---------------------------------------------------------------------------------
+
+    @app.get("/api/data/status")
+    def data_status():
+        p = panel(3600)
+        iso = verdict._iso
+        return {"snapshot": snap.id, "from": iso(snap.start_ts), "to": iso(snap.end_ts), "pools": len(p.pools),
+                "dead_pools": int(p.dead_at_end().sum()), "candles": int(len(snap.candles)),
+                "dexes": DEXES, "indicators": INDICATORS, "timeframes": list(TIMEFRAMES),
+                "engine": verdict.engine_version(), "cluster": chain.cluster, "server_wallet": chain.server_address()}
+
+    # --- studies and their thread ---------------------------------------------------------------
+
+    @app.get("/api/studies")
+    def studies():
+        return {"studies": store.list_studies(db)}
+
+    @app.post("/api/studies")
+    def new_study(body: StudyIn):
+        return study_view(store.create_study(db, body.title.strip() or "New study"))
+
+    @app.get("/api/studies/{sid}")
+    def study(sid: str):
+        return study_view(sid)
+
+    @app.post("/api/studies/{sid}/messages")
+    def post_message(sid: str, body: MessageIn):
+        """A text message is stored as is. A rule message validates the rule, makes it the study's rule
+        and answers with its card. (The text-to-rule translator arrives with milestone H7.)"""
+        s = study_or_404(sid)
+        if body.kind == "rule":
+            if s["status"] != "draft":
+                raise HTTPException(409, "the study is frozen: its rule cannot change")
+            if body.rule is None:
+                raise HTTPException(422, {"errors": [{"field": "rule", "message": "missing"}]})
+            rule = parse_or_422(body.rule)
+            card = rule_card(rule)
+            store.set_rule(db, sid, card["rule"])
+            if s["title"] == "New study":
+                db.execute("UPDATE studies SET title = ? WHERE id = ?", (rule.name, sid))
+            store.add_message(db, sid, "system", "rule", card)
+        elif body.kind == "text" and body.text and body.text.strip():
+            store.add_message(db, sid, "user", "text", {"text": body.text.strip()})
+        else:
+            raise HTTPException(422, {"errors": [{"field": "kind", "message": "send a text or a rule"}]})
+        return study_view(sid)
+
+    # --- rules --------------------------------------------------------------------------------
+
+    @app.post("/api/rules/validate")
+    def validate(body: RuleIn):
+        return rule_card(parse_or_422(body.rule))
+
+    @app.post("/api/rules/explore")
+    def explore(body: StudyRef):
+        s = study_or_404(body.study_id)
+        if s["status"] != "draft":
+            raise HTTPException(409, "the study is frozen: exploration is over")
+        if not s["rule"]:
+            raise HTTPException(422, {"errors": [{"field": "rule", "message": "the study has no rule yet"}]})
+        rule = parse(s["rule"])
+        lo, cut, hi = scope(rule)["_bars"]
+        try:
+            counters = store.record_exploration(db, s["id"], rule.sha256())
+        except store.LimitReached as e:
+            raise HTTPException(429, {"message": str(e), "counters": store.counters(db, s["id"])})
+        out = verdict.explore(simulate.prepare(panel(rule.bar_seconds), rule), lo, cut)
+        out.update(rule_sha256=rule.sha256(), counters=counters)
+        store.add_message(db, s["id"], "system", "exploration", out)
+        return out
+
+    @app.post("/api/rules/freeze")
+    def freeze(body: FreezeIn):
+        """Lock the rule and return what has to be signed on Solana. Nothing runs here."""
+        s = study_or_404(body.study_id)
+        if s["status"] != "draft":
+            if s["status"] == "frozen":
+                return freeze_card(s)
+            raise HTTPException(409, "the study already has a verdict")
+        if not s["rule"]:
+            raise HTTPException(422, {"errors": [{"field": "rule", "message": "the study has no rule yet"}]})
+        rule = parse(s["rule"])
+        sc = scope(rule)
+        by_server = body.wallet is None
+        signer = chain.server_address() if by_server else body.wallet
+        if signer is None:
+            raise HTTPException(503, "no wallet given and the server has no fallback wallet configured")
+        n = store.counters(db, s["id"], rule.sha256())["rules_tried"]
+        c = commitment.build(rule.sha256(), snap.id, verdict.engine_version(), sc["final"]["from"], sc["final"]["to"],
+                             seed=int(rule.sha256()[:8], 16), attempt_n=n, explored=store.explored_hashes(db, s["id"]))
+        store.freeze(db, s["id"], c, commitment.sha256(c), signer, by_server, chain.cluster)
+        card = freeze_card(store.get_study(db, s["id"]))
+        store.add_message(db, s["id"], "system", "freeze", card)
+        return card
+
+    def freeze_card(s: dict) -> dict:
+        return {"study_id": s["id"], "commit": s["commit"], "commit_sha256": s["commit_sha256"],
+                "memo": commitment.MEMO_PREFIX + s["commit_sha256"], "memo_program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+                "signer": s["signer"], "signed_by_server": s["signed_by_server"], "cluster": s["cluster"],
+                "estimated_fee_sol": 0.000005, "signature": s["signature"]}
+
+    @app.post("/api/rules/verdict")
+    def run_verdict(body: VerdictIn):
+        """Runs the final period once, and only with a confirmed Memo that carries this rule's fingerprint."""
+        s = study_or_404(body.study_id)
+        saved = store.report_of_study(db, s["id"])
+        if saved is not None:
+            return saved
+        if s["status"] != "frozen":
+            raise HTTPException(409, "freeze the rule first")
+        signature = body.signature or s["signature"]
+        if signature is None:
+            if not s["signed_by_server"]:
+                raise HTTPException(422, {"errors": [{"field": "signature", "message": "missing"}]})
+            try:
+                signature = chain.send_memo(commitment.MEMO_PREFIX + s["commit_sha256"])
+            except Exception as e:
+                raise HTTPException(502, f"the server wallet could not send the memo: {e}")
+        tx = chain.get_memo(signature)
+        expected = commitment.MEMO_PREFIX + s["commit_sha256"]
+        if tx is None:
+            raise HTTPException(400, "no confirmed transaction with that signature")
+        if tx["memo"] != expected:
+            raise HTTPException(400, "the memo of that transaction does not carry this rule's fingerprint")
+        if s["signer"] not in tx["signers"]:
+            raise HTTPException(400, "that transaction was not signed by the wallet that froze this rule")
+        if not tx["block_time"] or tx["block_time"] > time.time() + 60:
+            raise HTTPException(400, "the transaction has no valid block time yet")
+        store.confirm_signature(db, s["id"], signature, s["signer"], tx["block_time"], tx["slot"])
+
+        rule, c = parse(s["rule"]), s["commit"]
+        counters = store.counters(db, s["id"], rule.sha256())
+
+        def compute() -> str:
+            p = panel(rule.bar_seconds)
+            _, cut, hi = scope(rule)["_bars"]
+            out = verdict.evaluate(simulate.prepare(p, rule), cut, hi, seed=c["seed"], n_rules=c["attempt_n"], n_placebos=n_placebos)
+            report = {"version": "report.v1", "study_id": s["id"], "rule": s["rule"], "rule_sha256": rule.sha256(),
+                      "plain_text": describe(rule), "snapshot": snap.id, "engine": c["engine"], "seed": c["seed"],
+                      "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"],
+                      "commitment": {"commit": c, "commit_sha256": s["commit_sha256"], "memo": expected,
+                                     "signature": signature, "signer": s["signer"], "signed_by_server": s["signed_by_server"],
+                                     "signed_by": "signed by the server, not by the user" if s["signed_by_server"] else "signed by the user's wallet",
+                                     "slot": tx["slot"], "block_time": tx["block_time"], "cluster": s["cluster"],
+                                     "explorer_url": chain.explorer_url(signature),
+                                     "what_it_proves": "This exact rule existed at that time, before the final period ran. "
+                                                       "It does not prove no other rules were tried: see the counters and test T4."},
+                      **out}
+            return verdict.dumps(report)
+
+        report = store.final_report(db, s["id"], s["commit_sha256"], compute)
+        store.add_message(db, s["id"], "system", "report", {"verdict": report["verdict"], "study_id": s["id"]})
+        return report
+
+    @app.get("/api/reports/{sid}")
+    def report(sid: str):
+        saved = store.report_of_study(db, sid)       # stored once; opening it never recomputes
+        if saved is None:
+            raise HTTPException(404, "no report for that study")
+        return saved
+
+    @app.get("/api/verify/{signature}")
+    def verify(signature: str):
+        """Recompute the fingerprint from the published rule and compare it with the memo on chain."""
+        s = store.study_by_signature(db, signature)
+        saved = store.report_of_study(db, s["id"]) if s else None
+        if saved is None:
+            raise HTTPException(404, "no published report for that signature")
+        tx = chain.get_memo(signature)
+        try:
+            recomputed = commitment.sha256({**saved["commitment"]["commit"], "rule_sha256": parse(saved["rule"]).sha256()})
+        except ValidationError:
+            recomputed = None
+        on_chain = tx["memo"] if tx else None
+        match = recomputed is not None and on_chain == commitment.MEMO_PREFIX + recomputed
+        return {"result": "match" if match else "no match", "match": match, "signature": signature,
+                "memo_on_chain": on_chain, "recomputed_sha256": recomputed,
+                "block_time": tx["block_time"] if tx else None, "slot": tx["slot"] if tx else None,
+                "signer": s["signer"], "signed_by_server": s["signed_by_server"],
+                "signed_by": saved["commitment"]["signed_by"], "cluster": s["cluster"],
+                "explorer_url": chain.explorer_url(signature), "study_id": s["id"], "rule": saved["rule"],
+                "plain_text": saved.get("plain_text"), "verdict": saved["verdict"]}
+
+    # --- the web app ----------------------------------------------------------------------------
+
+    dist = ROOT / "web" / "dist"
+    if dist.exists():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):
+            if path.startswith("api/"):
+                raise HTTPException(404)
+            return FileResponse(dist / "index.html")
+
+    app.state.db, app.state.chain, app.state.snapshot = db, chain, snap
+    return app
+
+
+def __getattr__(name):      # `uvicorn api.main:app` builds the app on first use, importing this module stays cheap
+    if name == "app":
+        globals()["app"] = create_app()
+        return globals()["app"]
+    raise AttributeError(name)

@@ -20,10 +20,21 @@ The result is a verdict (holds, does not hold, not enough data) backed by six te
 | H2 | Ingestion, point-in-time universe, snapshot | done |
 | H3 | Simulation engine and risk metrics | done |
 | H4 | Train/final split, tests T1 to T6, verdict | done |
-| H5 | Rule schema, API, minimal chat | in progress |
-| H6 | On-chain commitment and public verification | pending |
+| H5 | Rule schema, API, minimal chat | done |
+| H6 | On-chain commitment and public verification | done with the server wallet on devnet; signing in Phantom still to be checked by hand |
 
 Each milestone is closed only when its checks pass. The output of every run is kept in `docs/verification/`.
+
+## Run it
+
+```
+make demo-offline        # builds the web app and serves everything on http://localhost:8000 from fixtures/, no API key
+make serve               # same, on the full snapshot in data/snapshots/main
+uv run python -m engine.ingest --pools 800 --days 180 && uv run python -m engine.snapshot build   # download the data (needs COINGECKO_API_KEY)
+uv run python -m engine.verdict --rule examples/volume_spike.json --path fixtures --seed 1       # a full report as JSON
+```
+
+The freeze writes `veredicto:v1:<fingerprint>` in a Solana Memo transaction (devnet by default, `SOLANA_CLUSTER` to change it). Without a browser wallet, the server's wallet in `.keys/server-signer.json` signs, and the report says so.
 
 ## Run the checks
 
