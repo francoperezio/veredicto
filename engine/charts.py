@@ -2,7 +2,7 @@
 `png` draws the same spec with matplotlib and `csv_rows` writes it as a table, so the three always agree.
 Nothing here runs the simulation.
 
-Kinds: lines (x = timestamps), bars, hist, treemap, scatter, price.
+Kinds: lines (x = timestamps, or offsets when x_kind is "offset"), bars, hist, treemap, scatter, price.
 """
 import io
 
@@ -26,7 +26,32 @@ CATALOG = {
     "G7": {"title": "Pool price with the rule's trades", "kind": "price", "unit": "price, USD", "format": "num",
            "look_for": "Where the rule bought (up triangles) and sold (down triangles) on this pool's price."},
 }
+CATALOG.update({
+    "A1": {"title": "Concentration", "kind": "bars", "unit": "net result, USD", "format": "usd",
+           "look_for": "How much of the result is left once the 5 best pools or the 10 best trades are taken away."},
+    "A2": {"title": "Result by hour of day or day of week", "kind": "bars", "unit": "net result, USD", "format": "usd",
+           "look_for": "Whether the result depends on a time of day or a day of the week (UTC, by entry time)."},
+    "A3": {"title": "Result by pool size", "kind": "bars", "unit": "net result, USD", "format": "usd",
+           "look_for": "Whether it only works in small pools, where real price impact weighs more. Size is the pool's 24h volume at the signal."},
+    "A4": {"title": "Result by pool age", "kind": "bars", "unit": "net result, USD", "format": "usd",
+           "look_for": "Whether the result comes from pools that had just appeared. Age counts from the pool's first candle in the data."},
+    "A5": {"title": "Distribution of returns per trade", "kind": "hist", "unit": "net return per trade", "format": "pct",
+           "look_for": "How fat the losses are next to the gains: a long left tail means a few trades do most of the damage."},
+    "A6": {"title": "Holding time against result", "kind": "scatter", "unit": "net return per trade", "format": "pct",
+           "look_for": "Whether trades held longer lose more than short ones."},
+    "A7": {"title": "Streaks", "kind": "bars", "unit": "trades in a row (winning above zero, losing below)", "format": "num",
+           "look_for": "How long the runs of winning and losing trades are, in the order they happened."},
+    "A8": {"title": "Open positions over time", "kind": "lines", "unit": "open positions", "format": "num",
+           "look_for": "How much of the position limit was in use and when the rule sat idle."},
+    "A9": {"title": "Cost against order size", "kind": "scatter", "unit": "costs as a share of the order", "format": "pct",
+           "look_for": "Where fees and price impact start to eat the result as the order grows."},
+    "A10": {"title": "Cumulative return by DEX", "kind": "lines", "unit": "return on capital", "format": "pct",
+            "look_for": "Which venues add to the result and which take from it. The lines add up to the rule's net return."},
+    "A11": {"title": "Before and after the signal", "kind": "lines", "unit": "average price change from the signal bar", "format": "pct",
+            "look_for": "What the price did on average in the 24 bars before and after each signal. A flat or falling right side means the signal carries no edge."},
+})
 REPORT_CHARTS = ["G1", "G2", "G3", "G4", "G5", "G6", "G7"]
+GALLERY = [f"A{i}" for i in range(1, 12)]
 
 
 def _split(items: list, x: float, y: float, w: float, h: float, out: list) -> None:
@@ -112,13 +137,123 @@ def _g7(r, pool=None, candles=None):
             "net_pnl_usd": sum(t["net_pnl"] for t in trades)}
 
 
-BUILDERS = {"G1": _g1, "G2": _g2, "G3": _g3, "G4": _g4, "G5": _g5, "G6": _g6, "G7": _g7}
+def _ret(t):
+    return t["net_pnl"] / t["notional_usd"] if t["notional_usd"] else 0.0
+
+
+def _grouped(trades, keys, key):
+    """Net result per group, in the order of `keys`. Every trade lands in exactly one group."""
+    total = dict.fromkeys(keys, 0.0)
+    for t in trades:
+        total[key(t)] += t["net_pnl"]
+    return {"categories": list(keys), "series": [{"name": "net result, USD", "values": [total[k] for k in keys]}]}
+
+
+def _a1(r):
+    net = r["metrics"]["net_pnl_usd"]
+    pools = sorted((p["net_pnl_usd"] for p in r["charts"]["G2"]["pools"]), reverse=True)[:5]
+    best = sorted((t["net_pnl"] for t in r["trades"]), reverse=True)[:10]
+    top_pools, top_trades = sum(v for v in pools if v > 0), sum(v for v in best if v > 0)
+    return {"categories": ["all trades", "without the 5 best pools", "without the 10 best trades"],
+            "series": [{"name": "net result, USD", "values": [net, net - top_pools, net - top_trades]}],
+            "note": f"The 5 best pools made ${top_pools:,.0f} and the 10 best trades ${top_trades:,.0f}."}
+
+
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _a2(r, by="hour"):
+    if by == "weekday":
+        return {**_grouped(r["trades"], DAYS, lambda t: DAYS[(t["entry_ts"] // 86400 + 3) % 7]), "by": "weekday"}   # 1970-01-01 was a Thursday
+    return {**_grouped(r["trades"], [f"{h:02d}" for h in range(24)], lambda t: f"{t['entry_ts'] % 86400 // 3600:02d}"), "by": "hour"}
+
+
+def _a3(r):
+    sizes = [t["pool_volume_24h_usd"] for t in r["trades"]]
+    q = [float(v) for v in np.quantile(sizes, [0.25, 0.5, 0.75])] if sizes else [0, 0, 0]
+    k = lambda v: f"${v / 1000:,.0f}k"
+    keys = [f"under {k(q[0])}", f"{k(q[0])} to {k(q[1])}", f"{k(q[1])} to {k(q[2])}", f"over {k(q[2])}"]
+    return _grouped(r["trades"], keys, lambda t: keys[sum(t["pool_volume_24h_usd"] > v for v in q)])
+
+
+def _a4(r):
+    keys = ["under 1 day", "1 to 7 days", "7 to 30 days", "over 30 days"]
+    return _grouped(r["trades"], keys, lambda t: keys[sum(t["pool_age_hours"] >= h for h in (24, 168, 720))])
+
+
+def _a5(r):
+    vals = [_ret(t) for t in r["trades"]]
+    counts, edges = np.histogram(vals, bins=30) if vals else (np.zeros(1, int), np.array([0.0, 1.0]))
+    return {"values": vals, "edges": [float(e) for e in edges], "counts": [int(c) for c in counts], "y_label": "trades",
+            "lines": [{"name": "average", "value": float(np.mean(vals)) if vals else 0.0},
+                      {"name": "median", "value": float(np.median(vals)) if vals else 0.0}]}
+
+
+def _a6(r):
+    return {"x_label": "bars held", "points": [{"x": t["bars_held"], "y": _ret(t)} for t in r["trades"]]}
+
+
+def _a7(r):
+    runs = []
+    for t in sorted(r["trades"], key=lambda t: (t["exit_ts"], t["entry_ts"], t["pool"])):
+        sign = 1 if t["net_pnl"] >= 0 else -1
+        if runs and runs[-1] * sign > 0:
+            runs[-1] += sign
+        else:
+            runs.append(sign)
+    return {"categories": [str(i + 1) for i in range(len(runs))], "series": [{"name": "trades in a row", "values": runs}],
+            "note": f"Longest winning streak: {max([v for v in runs if v > 0], default=0)}. Longest losing streak: {-min([v for v in runs if v < 0], default=0)}."}
+
+
+def _a8(r):
+    trades = r["trades"]
+    if not trades:
+        return {"x": [], "series": [{"name": "open positions", "values": []}]}
+    t0, t1 = min(t["entry_ts"] for t in trades), max(t["exit_ts"] for t in trades)
+    change = np.zeros((t1 - t0) // 3600 + 2, int)
+    for t in trades:
+        change[(t["entry_ts"] - t0) // 3600] += 1
+        change[(t["exit_ts"] - t0) // 3600] -= 1
+    held = np.cumsum(change)[:-1]
+    return {"x": [int(t0 + 3600 * i) for i in range(len(held))], "series": [{"name": "open positions", "values": [int(v) for v in held]}],
+            "note": f"Limit: {r['rule']['sizing']['max_open_positions']} positions. Peak: {int(held.max())}."}
+
+
+def _a9(r):
+    return {"x_label": "order size, USD", "points": [{"x": t["notional_usd"], "y": (t["fees"] + t["impact"] + t["network"]) / t["notional_usd"]}
+                                                     for t in r["trades"] if t["notional_usd"]]}
+
+
+def _a10(r):
+    xs, cap = [p["ts"] for p in r["charts"]["G1"]["points"]], r["metrics"]["capital_usd"]
+    count = {}
+    for t in r["trades"]:
+        count[t["dex"]] = count.get(t["dex"], 0) + 1
+    top = sorted(count, key=lambda d: (-count[d], d))[:5]
+    names = top + (["other"] if len(count) > 5 else [])
+    series = []
+    for name in names:
+        mine = [t for t in r["trades"] if (t["dex"] == name if name != "other" else t["dex"] not in top)]
+        series.append({"name": name, "values": [sum(t["net_pnl"] for t in mine if i == len(xs) - 1 or t["exit_ts"] <= x) / cap for i, x in enumerate(xs)]})
+    return {"x": xs, "series": series}
+
+
+def _a11(r):
+    p = r["event_study"]["points"]
+    return {"x": [q["offset"] for q in p], "x_kind": "offset", "x_label": "bars from the signal",
+            "band": {"low": [q["low"] for q in p], "high": [q["high"] for q in p], "name": "90% interval of the average"},
+            "series": [{"name": f"average over {r['event_study']['events']} signals", "values": [q["mean"] for q in p]}]}
+
+
+BUILDERS = {"A1": _a1, "A2": _a2, "A3": _a3, "A4": _a4, "A5": _a5, "A6": _a6, "A7": _a7, "A8": _a8, "A9": _a9, "A10": _a10, "A11": _a11,
+            "G1": _g1, "G2": _g2, "G3": _g3, "G4": _g4, "G5": _g5, "G6": _g6, "G7": _g7}
 
 
 def spec(report: dict, chart_id: str, **params) -> dict:
     """The data of one chart, ready to draw. Raises KeyError for an id outside the catalog."""
     meta = CATALOG[chart_id]
-    return {"id": chart_id, **meta, **BUILDERS[chart_id](report, **params)}
+    label = {"label": EXPLORATORY} if chart_id in GALLERY else {}
+    return {"id": chart_id, **meta, **label, **BUILDERS[chart_id](report, **params)}
 
 
 def csv_rows(s: dict) -> list[list]:
@@ -126,7 +261,7 @@ def csv_rows(s: dict) -> list[list]:
     kind = s["kind"]
     if kind in ("lines", "price") and "points" not in s:
         band = s.get("band")
-        head = ["ts"] + [x["name"] for x in s["series"]] + (["band low", "band high"] if band else [])
+        head = [s.get("x_label", "ts")] + [x["name"] for x in s["series"]] + (["band low", "band high"] if band else [])
         rows = [[t] + [x["values"][i] for x in s["series"]] + ([band["low"][i], band["high"][i]] if band else []) for i, t in enumerate(s["x"])]
         if kind == "price":
             rows += [["trade", m["ts"], m["type"], m["price"]] for m in s["marks"]]
@@ -153,6 +288,7 @@ def to_csv(rows: list[list]) -> str:
 # --- PNG ----------------------------------------------------------------------------------------
 
 GOOD, BAD, INK, MUTED = "#1a7f4b", "#b3261e", "#1a1a1e", "#8a8a8f"
+LINES = [INK, "#3b6fb6", MUTED, "#c77d0a", "#7a4fb5", "#1a7f4b"]
 
 
 def _fmt(s: dict):
@@ -165,6 +301,7 @@ def _fmt(s: dict):
 
 
 def png(s: dict, label: str | None = None) -> bytes:
+    label = label or s.get("label")
     """Draw a spec. `label` is stamped on the image (the exploratory tag of charts made after the verdict)."""
     import matplotlib
     matplotlib.use("Agg")
@@ -176,11 +313,12 @@ def png(s: dict, label: str | None = None) -> bytes:
     kind = s["kind"]
     dates = lambda xs: [datetime.fromtimestamp(t, tz=timezone.utc) for t in xs]
     if kind in ("lines", "price"):
-        x = dates(s["x"])
+        offsets = s.get("x_kind") == "offset"
+        x = s["x"] if offsets else dates(s["x"])
         if s.get("band"):
             ax.fill_between(x, s["band"]["low"], s["band"]["high"], color=MUTED, alpha=0.2, label=s["band"]["name"], linewidth=0)
         for i, ser in enumerate(s["series"]):
-            ax.plot(x, ser["values"], label=ser["name"], color=[INK, "#3b6fb6", MUTED][i % 3], linewidth=2 if i == 0 else 1.2)
+            ax.plot(x, ser["values"], label=ser["name"], color=LINES[i % len(LINES)], linewidth=2 if i == 0 else 1.2)
         for m in s.get("marks", []):
             if kind == "price":
                 ax.scatter(dates([m["ts"]]), [m["price"]], marker="^" if m["type"] == "buy" else "v", color=GOOD if m["type"] == "buy" else BAD, zorder=3)
@@ -188,14 +326,20 @@ def png(s: dict, label: str | None = None) -> bytes:
                 ax.axvline(dates([m["ts"]])[0], color=BAD, linestyle=":", linewidth=1)
                 ax.annotate(m["label"], (dates([m["ts"]])[0], ax.get_ylim()[0]), fontsize=8, color=BAD, rotation=90, va="bottom", ha="right")
         ax.axhline(0, color=MUTED, linewidth=0.6)
-        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
-        ax.set_xlabel("date (UTC)")
+        if offsets:
+            ax.axvline(0, color=MUTED, linewidth=0.6)
+            ax.set_xlabel(s["x_label"])
+        else:
+            ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+            ax.set_xlabel("date (UTC)")
         ax.legend(fontsize=8, frameon=False)
     elif kind == "bars":
         vals = s["series"][0]["values"]
         ax.bar(s["categories"], vals, color=[GOOD if v >= 0 else BAD for v in vals])
         ax.axhline(0, color=MUTED, linewidth=0.6)
-        ax.tick_params(axis="x", labelsize=8, rotation=15 if len(vals) > 4 else 0)
+        ax.tick_params(axis="x", labelsize=8, rotation=15 if 4 < len(vals) <= 12 else 0)
+        if len(vals) > 24:
+            ax.set_xticks([])
     elif kind == "hist":
         ax.bar(s["edges"][:-1], s["counts"], width=np.diff(s["edges"]), align="edge", color=MUTED)
         for ln, c in zip(s["lines"], [INK, BAD]):

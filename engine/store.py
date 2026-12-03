@@ -1,6 +1,7 @@
 """Studies, their thread, exploration counters and reports. One SQLite file, same as the pool registry."""
 import json
 import sqlite3
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -55,11 +56,28 @@ class Frozen(Exception):
     """The study is frozen: its rule cannot change."""
 
 
-def connect(path: Path | str) -> sqlite3.Connection:
-    if str(path) != ":memory:":
+class _PerThread:
+    """One SQLite connection per thread. The API answers requests on a thread pool, and a single shared
+    connection mixes up the cursors of requests that run at the same time."""
+
+    def __init__(self, path):
+        self.path, self.local = str(path), threading.local()
+
+    def __getattr__(self, name):
+        db = getattr(self.local, "db", None)
+        if db is None:
+            db = self.local.db = sqlite3.connect(self.path, timeout=30)
+            db.row_factory = sqlite3.Row
+        return getattr(db, name)
+
+
+def connect(path: Path | str):
+    if str(path) == ":memory:":         # a private database: one connection is the only way to share it
+        db = sqlite3.connect(path, check_same_thread=False)
+        db.row_factory = sqlite3.Row
+    else:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, check_same_thread=False)
-    db.row_factory = sqlite3.Row
+        db = _PerThread(path)
     db.executescript(SCHEMA)
     return db
 

@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, Verification, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, day, short } from "./cards";
 import { ReportView } from "./Report";
+import { useDictation } from "./voice";
 import { RuleEditor, blankRule } from "./RuleEditor";
 import { Connected, connect, signMemo } from "./wallet";
 
@@ -94,7 +95,6 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
   const [report, setReport] = useState<Report | null>(null);
   const [changed, setChanged] = useState<string[]>([]);
   const [explained, setExplained] = useState<{ text: string; source: string } | null>(null);
-  const [recording, setRecording] = useState<MediaRecorder | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const last = study.messages[study.messages.length - 1];
 
@@ -120,24 +120,8 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
 
   const sendText = (e: FormEvent) => { e.preventDefault(); const t = text.trim(); if (!t) return;
     return run(status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving", async () => { setEditing(null); await api.sendText(study.id, t); setText(""); }); };
-  // Voice only fills the text box. The person reads it, fixes it and sends it.
-  const toggleMic = async () => {
-    if (recording) { recording.stop(); return; }
-    setNotice(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream), chunks: Blob[] = [];
-      rec.ondataavailable = (ev) => chunks.push(ev.data);
-      rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        setRecording(null); setBusy("Transcribing");
-        try { const said = await api.transcribe(new Blob(chunks, { type: rec.mimeType }), navigator.language); setText((cur) => (cur ? cur + " " : "") + said); }
-        catch (err) { setNotice(`${(err as Error).message}. You can type instead.`); }
-        finally { setBusy(null); }
-      };
-      rec.start(); setRecording(rec);
-    } catch { setNotice("The microphone is not available. You can type instead."); }
-  };
+  const mic = useDictation((said) => setText((cur) => (cur ? cur + " " : "") + said), setNotice, (b) => setBusy(b ? "Transcribing" : null));
+  const recording = mic.recording, toggleMic = () => { setNotice(null); return mic.toggle(); };
   const freezeWith = (useWallet: boolean) => run("Freezing", async () => {
     let c: Connected | null = null;
     if (useWallet) { c = await connect(); setWallet(c); }
@@ -196,7 +180,7 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
         </FreezeCardView>
       );
       case "report": return report ? (
-        <ReportView r={report}>
+        <ReportView r={report} voice={status.voice}>
           <div className="explain">
             <button id="explain" disabled={!!busy} onClick={async () => { setBusy("Writing the explanation"); try { setExplained(await api.explain(study.id, "")); } finally { setBusy(null); } }}>Explain this verdict in plain words</button>
             {explained && <><p id="explanation" className="plain pre">{explained.text}</p>
@@ -253,7 +237,7 @@ function Thread({ study, status, refresh }: { study: Study; status: DataStatus; 
           <textarea id="note" rows={2} value={text} onChange={(e) => setText(e.target.value)}
             placeholder={!status.translator ? "Add a note to this study" : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
           {status.voice && typeof MediaRecorder !== "undefined" && (
-            <button type="button" id="mic" className={recording ? "recording" : ""} aria-pressed={!!recording} disabled={!!busy && !recording} onClick={toggleMic}>{recording ? "Stop" : "Speak"}</button>
+            <button type="button" id="mic" className={recording ? "recording" : ""} aria-pressed={recording} disabled={!!busy && !recording} onClick={toggleMic}>{recording ? "Stop" : "Speak"}</button>
           )}
           <button id="send" disabled={!text.trim() || !!busy}>Send</button>
         </form>

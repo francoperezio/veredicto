@@ -4,7 +4,7 @@ import { usd } from "./cards";
 
 // One renderer per chart kind. The data comes ready from the server (engine/charts.py), the same spec the PNG and the CSV use.
 const W = 720, H = 280, L = 58, R = 12, T = 12, B = 30;
-const COLORS = ["#1a1a1e", "#3b6fb6", "#8a8a8f"], DASH = ["", "6 3", "2 3"];
+const COLORS = ["#1a1a1e", "#3b6fb6", "#8a8a8f", "#c77d0a", "#7a4fb5", "#1a7f4b"], DASH = ["", "6 3", "2 3", "", "6 3", "2 3"];
 const GOOD = "#1a7f4b", BAD = "#b3261e";
 
 const tick = (s: any, v: number) => (s.format === "pct" ? `${(v * 100).toFixed(Math.abs(v) < 0.1 && v !== 0 ? 1 : 0)}%` : s.format === "usd" ? usd(v) : String(Number(v.toPrecision(3))));
@@ -28,12 +28,14 @@ function Lines({ s }: { s: any }) {
   const [lo, hi] = s.kind === "price" ? [Math.min(...all), Math.max(...all)] : range(all);
   const x = scale(s.x[0], s.x[s.x.length - 1], L, W - R), y = scale(lo, hi, H - B, T);
   const path = (v: number[]) => v.map((p, i) => `${x(s.x[i])},${y(p)}`).join(" ");
-  const mid = s.x[Math.floor(s.x.length / 2)];
+  const mid = s.x[Math.floor(s.x.length / 2)], xl = s.x_kind === "offset" ? (v: number) => (v === 0 ? s.x_label : String(v)) : dateOf;
+  if (!s.x.length) return <text x={W / 2} y={H / 2} textAnchor="middle">no trades</text>;
   return (
     <>
-      <Axes s={s} lo={lo} hi={hi} y={y} xLabels={[[L + 16, dateOf(s.x[0])], [x(mid), dateOf(mid)], [W - R - 16, dateOf(s.x[s.x.length - 1])]]} />
+      <Axes s={s} lo={lo} hi={hi} y={y} xLabels={[[L + 16, xl(s.x[0])], [x(mid), xl(mid)], [W - R - 16, xl(s.x[s.x.length - 1])]]} />
+      {s.x_kind === "offset" && <line x1={x(0)} x2={x(0)} y1={T} y2={H - B} stroke="#9a9aa0" strokeDasharray="2 3" />}
       {s.band && <polygon className="band" points={`${path(s.band.high)} ${s.band.low.map((p: number, i: number) => `${x(s.x[i])},${y(p)}`).reverse().join(" ")}`} />}
-      {s.series.map((ser: any, i: number) => <polyline key={ser.name} points={path(ser.values)} fill="none" stroke={COLORS[i % 3]} strokeWidth={i ? 1.4 : 2.2} strokeDasharray={DASH[i % 3]} />)}
+      {s.series.map((ser: any, i: number) => <polyline key={ser.name} points={path(ser.values)} fill="none" stroke={COLORS[i % 6]} strokeWidth={i ? 1.4 : 2.2} strokeDasharray={DASH[i % 6]} />)}
       {s.kind === "price"
         ? s.marks.map((m: any, i: number) => { const cx = x(m.ts), cy = y(m.price), d = m.type === "buy" ? 7 : -7;
             return <polygon key={i} points={`${cx},${cy - d} ${cx - 5},${cy + d * 0.4} ${cx + 5},${cy + d * 0.4}`} fill={m.type === "buy" ? GOOD : BAD}><title>{`${m.type} at ${m.price}${m.reason ? ` (${m.reason})` : ""}`}</title></polygon>; })
@@ -44,15 +46,16 @@ function Lines({ s }: { s: any }) {
 
 function Bars({ s }: { s: any }) {
   const vals: number[] = s.series[0].values, [lo, hi] = range(vals), y = scale(lo, hi, H - B, T + 12);
-  const step = (W - L - R) / vals.length, bw = Math.min(90, step * 0.6);
+  const step = (W - L - R) / vals.length, bw = Math.min(90, step * 0.6), few = vals.length <= 8, some = vals.length <= 24;
   return (
     <>
       <Axes s={s} lo={lo} hi={hi} y={y} />
       {vals.map((v, i) => { const cx = L + step * (i + 0.5); return (
         <g key={i}>
           <rect x={cx - bw / 2} width={bw} y={Math.min(y(v), y(0))} height={Math.abs(y(v) - y(0))} fill={v >= 0 ? GOOD : BAD} />
-          <text x={cx} y={(v >= 0 ? y(v) : y(0)) - 4} textAnchor="middle" className="mark">{tick(s, v)}</text>
-          <text x={cx} y={H - 8} textAnchor="middle">{s.categories[i]}</text>
+          {few && <text x={cx} y={(v >= 0 ? y(v) : y(0)) - 4} textAnchor="middle" className="mark">{tick(s, v)}</text>}
+          {some && <text x={cx} y={H - 8} textAnchor="middle">{s.categories[i]}</text>}
+          <title>{`${s.categories[i]}: ${tick(s, v)}`}</title>
         </g>); })}
     </>
   );
@@ -98,9 +101,11 @@ function Scatter({ s }: { s: any }) {
   );
 }
 
-export function ChartView({ s, base, label, onPick }: { s: any; base: string; label?: string; onPick?: (address: string) => void }) {
+export function ChartView({ s, base, onPick, thumb }: { s: any; base: string; onPick?: (address: string) => void; thumb?: boolean }) {
+  const label = s.label;
   const body = s.kind === "bars" ? <Bars s={s} /> : s.kind === "hist" ? <Hist s={s} /> : s.kind === "treemap" ? <Treemap s={s} onPick={onPick} /> : s.kind === "scatter" ? <Scatter s={s} /> : <Lines s={s} />;
   const sep = base.includes("?") ? "&" : "?";
+  if (thumb) return <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{body}</svg>;
   return (
     <figure className="chart" id={`chart-${s.id}`}>
       <figcaption><strong>{s.id} · {s.title}</strong>{s.pool_name || s.pool ? ` · ${s.pool_name || s.pool.slice(0, 8)}` : ""} <span className="unit">{s.kind === "hist" ? `${s.y_label} by ${s.unit}` : s.unit}{s.kind === "treemap" ? ` · size: ${s.size_label}` : ""}</span></figcaption>
@@ -108,7 +113,7 @@ export function ChartView({ s, base, label, onPick }: { s: any; base: string; la
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${s.title}. ${s.look_for}`}>{body}</svg>
       {(s.kind === "lines" || s.kind === "price") && (
         <p className="legend">{s.band && <span><i className="swatch band" />{s.band.name}</span>}
-          {s.series.map((ser: any, i: number) => <span key={ser.name}><i className="swatch" style={{ borderTop: `${i ? 2 : 3}px ${i ? "dashed" : "solid"} ${COLORS[i % 3]}` }} />{ser.name}</span>)}</p>
+          {s.series.map((ser: any, i: number) => <span key={ser.name}><i className="swatch" style={{ borderTop: `${i ? 2 : 3}px ${i ? "dashed" : "solid"} ${COLORS[i % 6]}` }} />{ser.name}</span>)}</p>
       )}
       {s.note && <p className="plain">{s.note}</p>}
       <p className="look">{s.look_for}</p>
@@ -117,11 +122,12 @@ export function ChartView({ s, base, label, onPick }: { s: any; base: string; la
   );
 }
 
-export function Chart({ study, id, pool, onPick }: { study: string; id: string; pool?: string; onPick?: (address: string) => void }) {
+export function Chart({ study, id, pool, by, onPick, thumb }: { study: string; id: string; pool?: string; by?: string; onPick?: (address: string) => void; thumb?: boolean }) {
   const [s, setS] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setS(null); api.chart(study, id, pool).then(setS).catch((e) => setError(e.message)); }, [study, id, pool]);
+  const query = pool ? `?pool=${pool}` : by ? `?by=${by}` : "";
+  useEffect(() => { setS(null); api.chart(study, id, query).then(setS).catch((e) => setError(e.message)); }, [study, id, query]);
   if (error) return <p className="error">{id}: {error}</p>;
   if (!s) return <p className="hint">Drawing {id}…</p>;
-  return <ChartView s={s} base={`/api/reports/${study}/charts/${id}${pool ? `?pool=${pool}` : ""}`} onPick={onPick} />;
+  return <ChartView s={s} base={`/api/reports/${study}/charts/${id}${query}`} onPick={onPick} thumb={thumb} />;
 }

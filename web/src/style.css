@@ -116,7 +116,7 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .chart { margin: 1rem 0; } .chart svg { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
 .chart figcaption { margin-bottom: .35rem; } .chart .unit { color: var(--muted); font-size: .85rem; margin-left: .4rem; }
 .chart text { font-size: 11px; fill: #55555a; } .chart .mark { fill: var(--ink); font-size: 11px; }
-.chart .axes line { stroke: #ececef; } .chart .axes .zero { stroke: #9a9aa0; } .chart .band { fill: #8a8a8f; fill-opacity: .18; }
+svg .axes line { stroke: #ececef; } svg .axes .zero { stroke: #9a9aa0; } svg .band { fill: #8a8a8f; fill-opacity: .18; }
 .chart .pick { cursor: pointer; } .chart .look { color: var(--muted); font-size: .9rem; margin: .35rem 0 0; }
 .legend { display: flex; flex-wrap: wrap; gap: .9rem; font-size: .82rem; color: var(--muted); margin: .3rem 0 0; }
 .swatch { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin-right: .35rem; } .swatch.band { height: 9px; background: #8a8a8f33; }
@@ -124,3 +124,10 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .tabs { display: flex; flex-wrap: wrap; gap: .4rem; padding-top: .9rem; border-top: 1px solid var(--line); } .tabs .current { background: var(--ink); color: #fff; }
 .tab { padding-top: .6rem; } .scroll { overflow: auto; max-height: 420px; } .up { color: #1a7f4b; } .down { color: #b3261e; }
 button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+
+#gallery { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid var(--line); }
+.ask label { display: block; font-weight: 600; margin: .6rem 0 .3rem; } .row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; } .ask input { flex: 1; min-width: 12rem; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .6rem; margin: .9rem 0; }
+.thumb { display: flex; flex-direction: column; gap: .25rem; text-align: left; padding: .5rem; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; color: inherit; }
+.thumb svg { width: 100%; height: auto; pointer-events: none; } .thumb svg text { display: none; } .thumb span { font-size: .78rem; color: var(--muted); } .thumb strong { font-size: .85rem; }
+.thumb.current, .row .current { outline: 2px solid var(--ink); } #gallery-open { margin-top: .5rem; }

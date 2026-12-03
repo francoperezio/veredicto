@@ -132,3 +132,21 @@ def test_h5_2_x2_bollinger():
     ours, theirs = tech.bollinger_bands(X, W, 2), g_tech.bollinger_bands(X, Window(W, 0), 2)
     same(ours.iloc[:, 0], theirs.iloc[:, 0])
     same(ours.iloc[:, 1], theirs.iloc[:, 1])
+
+
+# --- X4 (H9.2) ------------------------------------------------------------------------------
+
+@pytest.mark.h9
+@pytest.mark.parametrize("window", [0, 5, 24])
+def test_h9_2_x4_event_windows(window):
+    from gs_quant.timeseries._event_study.event_study_frame import build_event_study_frame
+
+    from engine.vendor.gs_quant import event_study as x4
+
+    locs = [3, 40, 41, 120, 258]                      # near both edges and two overlapping events
+    theirs = build_event_study_frame(X, [X.index[i] for i in locs], window=window)
+    ours = x4.event_study_frame(X, locs, window).sort_values("date", kind="stable").reset_index(drop=True)
+    assert len(ours) == len(theirs) > 0
+    assert list(ours.date) == list(theirs.date)
+    assert np.allclose(ours.value.to_numpy(float), theirs.value.to_numpy(float), rtol=0, atol=TOL)
+    assert sorted(ours.date[ours.offset == 0]) == sorted(theirs.date[theirs.type_of_events.notna()])

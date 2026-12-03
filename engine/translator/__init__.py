@@ -377,3 +377,41 @@ def explain(client, report: dict, question: str = "") -> dict:
         return {"text": e.text.strip(), "source": "model"}
 
     return (_twice(attempt) if client else None) or {"text": sheet, "source": "template"}
+
+
+# --- chart requests (spec 13.4) -----------------------------------------------------------------
+
+class Pick(BaseModel):
+    chart: str            # an id of the catalog, or "none"
+    by: str               # A2 only: "hour" or "weekday"; "" otherwise
+    nearest: list[str]    # when chart is "none": up to 3 ids of the closest templates
+
+
+PICK_PROMPT = """You route a request for a chart about a backtest report to one template of a fixed catalog. You never compute numbers and you never describe a chart that is not in the catalog.
+
+Catalog (id: what it shows):
+{catalog}
+
+Answer with `chart` set to the id of the one template that shows what the person asks for. For A2, set `by` to "hour" or "weekday" as asked ("hour" when unclear); otherwise leave `by` empty.
+If no template shows what they ask for (for example it needs data that is not in the catalog, such as another asset's price), set `chart` to "none" and put in `nearest` the ids of up to 3 templates that come closest."""
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{4,}", text.lower())}
+
+
+def pick_chart(client, text: str, catalog: dict) -> dict:
+    """{"chart": id, "by": ...} for a request inside the catalog, else {"chart": None, "nearest": [ids]}.
+    The answer is checked against the catalog here: an id the model made up never gets through."""
+    out = None
+    if client is not None:
+        lines = "\n".join(f"{k}: {v['title']}. {v['look_for']}" for k, v in catalog.items())
+        out = _twice(lambda: _ask(client, PICK_PROMPT.format(catalog=lines), text, Pick))
+    if out is not None and out.chart in catalog:
+        return {"chart": out.chart, "by": out.by if out.by in ("hour", "weekday") else "hour"}
+    near = [k for k in (out.nearest if out else []) if k in catalog][:3]
+    if not near:      # ponytail: word overlap with the catalog text; enough to offer something when there is no model
+        want = _words(text)
+        score = {k: len(want & _words(v["title"] + " " + v["look_for"])) for k, v in catalog.items()}
+        near = sorted(catalog, key=lambda k: -score[k])[:3]
+    return {"chart": None, "nearest": near}

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def run(h: int) -> bool:
     flags = ["-rA", "--no-header", "-p", "no:cacheprovider", "-q"]
     out = subprocess.run([sys.executable, "-m", "pytest", "-m", f"h{h}", *flags], cwd=ROOT, capture_output=True, text=True).stdout
-    if h in (3, 4, 5):   # extracted functions against the original gs-quant, in its own environment
+    if h in (3, 4, 5, 9):   # extracted functions against the original gs-quant, in its own environment
         out += "\n" + subprocess.run(["uv", "run", "--with", "gs-quant", "pytest", "engine/vendor/tests", "-m", f"h{h} and contrast", *flags],
                                      cwd=ROOT, capture_output=True, text=True).stdout
     crit = defaultdict(lambda: defaultdict(int))

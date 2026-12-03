@@ -85,6 +85,8 @@ export const api = {
     if (!r.ok) throw new ApiError(r.status, data?.detail ?? r.statusText);
     return data.text as string;
   },
-  chart: (study_id: string, id: string, pool?: string) => call<any>("GET", `/reports/${study_id}/charts/${id}${pool ? `?pool=${pool}` : ""}`),
+  chart: (study_id: string, id: string, query = "") => call<any>("GET", `/reports/${study_id}/charts/${id}${query}`),
+  catalog: () => call<{ gallery: { id: string; title: string; look_for: string }[]; label: string }>("GET", "/charts/catalog"),
+  requestChart: (study_id: string, text: string) => call<{ status: "chart" | "nearest"; chart?: any; note?: string; templates?: { id: string; title: string; look_for: string }[] }>("POST", "/charts/request", { study_id, text }),
   verify: (signature: string) => call<Verification>("GET", `/verify/${signature}`),
 };

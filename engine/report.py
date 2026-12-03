@@ -11,6 +11,9 @@ import pandas as pd
 from engine.simulate import Prepared, Result
 from engine.universe import in_universe
 from engine.vendor.gs_quant import econometrics as eco
+from engine.vendor.gs_quant import event_study as x4
+
+EVENT_WINDOW = 24     # bars before and after each signal in chart A11
 
 # Section id -> the report keys it is made of ("a.b" reaches inside a dict). Order is the order on the page.
 SECTIONS = [
@@ -170,6 +173,17 @@ def detail(prep: Prepared, lo: int, hi: int, real: Result, tests: list[dict], ba
         if len(both) > 5:
             extra["beta_sol"] = float(eco.beta(both.iloc[:, 0], both.iloc[:, 1]).iloc[-1])
 
+    # what the gallery needs and only the panel knows: the pool's state at each signal and the price around it (X4)
+    where = {p.address: (k, p) for k, p in enumerate(prep.pools)}
+    rows, windows = [], []
+    for x in trades:
+        k, p = where[x.pool]
+        i = int((x.signal_ts - panel.t0) // panel.bar_seconds) - p.start
+        rows.append({**asdict(x), "pool_age_hours": i * panel.bar_seconds / 3600, "pool_volume_24h_usd": float(prep.volume_24h[k][i])})
+        offsets, values = x4.event_window(p.close, i, EVENT_WINDOW)
+        windows.append((offsets, values / p.close[i] - 1))
+    event_study = {"window_bars": EVENT_WINDOW, "events": len(windows), "points": x4.average_path(windows, EVENT_WINDOW)}
+
     iso = lambda x: pd.Timestamp(x, unit="s", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "metrics_extra": extra,
@@ -186,6 +200,7 @@ def detail(prep: Prepared, lo: int, hi: int, real: Result, tests: list[dict], ba
         "data_attribution": ATTRIBUTION,
         "charts": {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5, "G6": g6,
                    "G7": {"note": "price of one pool with the rule's entries and exits; drawn from `trades` and the pool's candles"}},
-        "trades": [asdict(x) for x in trades],
+        "trades": rows,
+        "event_study": event_study,
         "tabs": TABS,
     }

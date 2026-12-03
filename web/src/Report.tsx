@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Report, Test } from "./api";
 import { Chart } from "./Chart";
+import { Gallery } from "./Gallery";
 import { day, pct, short, usd, when } from "./cards";
 
 const VERDICTS = { holds: "Holds", does_not_hold: "Does not hold", insufficient_data: "Not enough data" } as const;
@@ -20,7 +21,7 @@ function testValue(t: Test): [string, string] {
 const Pairs = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="pairs">{rows.map(([k, v]) => <><dt key={k}>{k}</dt><dd key={k + "v"}>{v}</dd></>)}</dl>;
 const TABS = [["pools", "Pools"], ["trades", "Trades"], ["costs", "Costs and survivorship"], ["verification", "Verification"]] as const;
 
-export function ReportView({ r, children }: { r: Report; children?: React.ReactNode }) {
+export function ReportView({ r, children, voice }: { r: Report; children?: React.ReactNode; voice?: boolean }) {
   const [tab, setTab] = useState<string | null>(null);
   const [pool, setPool] = useState<string | null>(null);
   const c = r.commitment, m = r.metrics as any, sid = r.study_id, t5 = r.survivorship, w = r.worst, q = r.cost_quality;
@@ -152,6 +153,7 @@ export function ReportView({ r, children }: { r: Report; children?: React.ReactN
           <Chart study={sid} id="G3" />
         </section>
       )}
+      <Gallery study={sid} voice={!!voice} />
     </article>
   );
 }

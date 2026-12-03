@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from api import voice
 from api.solana import Chain
@@ -42,6 +42,18 @@ class StudyRef(BaseModel):
 class FreezeIn(BaseModel):
     study_id: str
     wallet: str | None = None     # the address that will sign; omit to use the server's fallback wallet
+
+
+class ChartIn(BaseModel):
+    chart: str
+    pool: str | None = None
+    by: str | None = None
+    format: str = "json"
+
+
+class ChartRequestIn(BaseModel):
+    study_id: str
+    text: str = Field(min_length=1, max_length=500)
 
 
 class ExplainIn(BaseModel):
@@ -327,10 +339,12 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             raise HTTPException(404, "no report for that study")
         return saved
 
-    def chart_spec(sid: str, chart_id: str, pool: str | None) -> dict:
+    def chart_spec(sid: str, chart_id: str, pool: str | None = None, by: str | None = None) -> dict:
         saved = report(sid)
         if chart_id not in charts.CATALOG:
             raise HTTPException(404, {"message": "no such chart", "catalog": list(charts.CATALOG)})
+        if chart_id == "A2":
+            return charts.spec(saved, chart_id, by="weekday" if by == "weekday" else "hour")
         if chart_id != "G7":
             return charts.spec(saved, chart_id)
         rule = parse(saved["rule"])
@@ -344,9 +358,9 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         return {**charts.spec(saved, "G7", pool=pool, candles=(ts, series.close[a:b])), "pool_name": names.get(pool, "")}
 
     @app.get("/api/reports/{sid}/charts/{chart_id}")
-    def chart(sid: str, chart_id: str, pool: str | None = None, format: str = "json"):
+    def chart(sid: str, chart_id: str, pool: str | None = None, by: str | None = None, format: str = "json"):
         """One chart of a stored report, as data (json), table (csv) or image (png). Never recomputes the run."""
-        s = chart_spec(sid, chart_id, pool)
+        s = chart_spec(sid, chart_id, pool, by)
         name = f"veredicto-{sid}-{chart_id}"
         if format == "csv":
             return Response(charts.to_csv(charts.csv_rows(s)), media_type="text/csv",
@@ -354,6 +368,26 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         if format == "png":
             return Response(charts.png(s), media_type="image/png", headers={"Content-Disposition": f'inline; filename="{name}.png"'})
         return s
+
+    @app.post("/api/reports/{sid}/charts")
+    def chart_post(sid: str, body: ChartIn):
+        """Same as the GET, with the template and its fields in the body (the form the MCP tool uses)."""
+        return chart(sid, body.chart, body.pool, body.by, body.format)
+
+    @app.get("/api/charts/catalog")
+    def chart_catalog():
+        return {"report": charts.REPORT_CHARTS, "gallery": [{"id": k, **charts.CATALOG[k]} for k in charts.GALLERY], "label": charts.EXPLORATORY}
+
+    @app.post("/api/charts/request")
+    def chart_request(body: ChartRequestIn):
+        """A chart asked for in words. The model only picks a template of the catalog; the numbers come from the
+        stored report. Outside the catalog the answer is the closest templates, never a made-up chart."""
+        report(body.study_id)
+        choice = translator.pick_chart(llm, body.text, {k: charts.CATALOG[k] for k in charts.CATALOG if k != "G7"})
+        if choice["chart"] is None:
+            return {"status": "nearest", "note": "That chart is not in the catalog. These are the closest ones.",
+                    "templates": [{"id": k, "title": charts.CATALOG[k]["title"], "look_for": charts.CATALOG[k]["look_for"]} for k in choice["nearest"]]}
+        return {"status": "chart", "chart": {**chart_spec(body.study_id, choice["chart"], by=choice["by"]), "label": charts.EXPLORATORY}}
 
     @app.get("/api/reports/{sid}/export")
     def export(sid: str, what: str = "report"):
