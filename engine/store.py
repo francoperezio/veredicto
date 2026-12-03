@@ -1,0 +1,181 @@
+"""Studies, their thread, exploration counters and reports. One SQLite file, same as the pool registry."""
+import json
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+
+EXPLORATIONS_PER_HOUR = 30
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS studies (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft',      -- draft | frozen | done
+  rule_json TEXT,
+  commit_json TEXT,
+  commit_sha256 TEXT,
+  signature TEXT,
+  signer TEXT,
+  signed_by_server INTEGER NOT NULL DEFAULT 0,
+  block_time INTEGER,
+  slot INTEGER,
+  cluster TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  study_id TEXT NOT NULL REFERENCES studies(id),
+  role TEXT NOT NULL,                         -- user | system
+  kind TEXT NOT NULL,                         -- text | rule | exploration | freeze | report
+  content_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS explorations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  study_id TEXT NOT NULL REFERENCES studies(id),
+  rule_sha256 TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reports (
+  commit_sha256 TEXT PRIMARY KEY,
+  study_id TEXT NOT NULL REFERENCES studies(id),
+  report_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+"""
+
+
+class LimitReached(Exception):
+    """More than 30 explorations of one study in one hour."""
+
+
+class Frozen(Exception):
+    """The study is frozen: its rule cannot change."""
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    if str(path) != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.executescript(SCHEMA)
+    return db
+
+
+def _now(now=None) -> int:
+    return int(now if now is not None else time.time())
+
+
+def create_study(db, title: str, now=None) -> str:
+    sid = uuid.uuid4().hex[:12]
+    db.execute("INSERT INTO studies (id, title, created_at, updated_at) VALUES (?,?,?,?)", (sid, title, _now(now), _now(now)))
+    db.commit()
+    return sid
+
+
+def get_study(db, sid: str) -> dict | None:
+    row = db.execute("SELECT * FROM studies WHERE id = ?", (sid,)).fetchone()
+    if row is None:
+        return None
+    s = dict(row)
+    s["rule"] = json.loads(s.pop("rule_json")) if s["rule_json"] else None
+    s["commit"] = json.loads(s.pop("commit_json")) if s["commit_json"] else None
+    s["signed_by_server"] = bool(s["signed_by_server"])
+    s["counters"] = counters(db, sid)
+    return s
+
+
+def list_studies(db) -> list[dict]:
+    rows = db.execute("SELECT id, title, status, created_at, updated_at FROM studies ORDER BY updated_at DESC, id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def set_rule(db, sid: str, rule: dict, now=None) -> None:
+    if db.execute("SELECT status FROM studies WHERE id = ?", (sid,)).fetchone()["status"] != "draft":
+        raise Frozen(sid)
+    db.execute("UPDATE studies SET rule_json = ?, updated_at = ? WHERE id = ?", (json.dumps(rule), _now(now), sid))
+    db.commit()
+
+
+def add_message(db, sid: str, role: str, kind: str, content: dict, now=None) -> int:
+    cur = db.execute("INSERT INTO messages (study_id, role, kind, content_json, created_at) VALUES (?,?,?,?,?)",
+                     (sid, role, kind, json.dumps(content), _now(now)))
+    db.execute("UPDATE studies SET updated_at = ? WHERE id = ?", (_now(now), sid))
+    db.commit()
+    return cur.lastrowid
+
+
+def messages(db, sid: str) -> list[dict]:
+    rows = db.execute("SELECT id, role, kind, content_json, created_at FROM messages WHERE study_id = ? ORDER BY id", (sid,)).fetchall()
+    return [{"id": r["id"], "role": r["role"], "kind": r["kind"], "content": json.loads(r["content_json"]),
+             "created_at": r["created_at"]} for r in rows]
+
+
+def record_exploration(db, sid: str, rule_sha256: str, now=None) -> dict:
+    """Count one exploratory run. Raises LimitReached, without counting, on the 31st within an hour."""
+    now = _now(now)
+    recent = db.execute("SELECT COUNT(*) FROM explorations WHERE study_id = ? AND created_at > ?", (sid, now - 3600)).fetchone()[0]
+    if recent >= EXPLORATIONS_PER_HOUR:
+        raise LimitReached(f"limit of {EXPLORATIONS_PER_HOUR} explorations per study per hour reached")
+    db.execute("INSERT INTO explorations (study_id, rule_sha256, created_at) VALUES (?,?,?)", (sid, rule_sha256, now))
+    db.commit()
+    return counters(db, sid)
+
+
+def explored_hashes(db, sid: str) -> list[str]:
+    return [r[0] for r in db.execute("SELECT DISTINCT rule_sha256 FROM explorations WHERE study_id = ? ORDER BY 1", (sid,))]
+
+
+def counters(db, sid: str, frozen_rule_sha256: str | None = None) -> dict:
+    """runs: every exploratory call. rules_tried (N): distinct rule hashes, plus the frozen rule if new."""
+    runs = db.execute("SELECT COUNT(*) FROM explorations WHERE study_id = ?", (sid,)).fetchone()[0]
+    hashes = set(explored_hashes(db, sid))
+    if frozen_rule_sha256:
+        hashes.add(frozen_rule_sha256)
+    return {"runs": runs, "rules_tried": len(hashes), "limit_per_hour": EXPLORATIONS_PER_HOUR}
+
+
+def freeze(db, sid: str, commit: dict, commit_sha256: str, signer: str | None, signed_by_server: bool, cluster: str,
+           now=None) -> None:
+    """Lock the rule and store what is about to be signed. From here on the rule cannot change."""
+    db.execute("""UPDATE studies SET status = 'frozen', commit_json = ?, commit_sha256 = ?, signer = ?,
+                  signed_by_server = ?, cluster = ?, updated_at = ? WHERE id = ? AND status = 'draft'""",
+               (json.dumps(commit), commit_sha256, signer, int(signed_by_server), cluster, _now(now), sid))
+    db.commit()
+
+
+def confirm_signature(db, sid: str, signature: str, signer: str, block_time: int, slot: int, now=None) -> None:
+    db.execute("UPDATE studies SET signature = ?, signer = ?, block_time = ?, slot = ?, updated_at = ? WHERE id = ?",
+               (signature, signer, block_time, slot, _now(now), sid))
+    db.commit()
+
+
+def get_report(db, commit_sha256: str) -> dict | None:
+    row = db.execute("SELECT report_json FROM reports WHERE commit_sha256 = ?", (commit_sha256,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def report_of_study(db, sid: str) -> dict | None:
+    row = db.execute("SELECT report_json FROM reports WHERE study_id = ?", (sid,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def final_report(db, sid: str, commit_sha256: str, compute, now=None) -> dict:
+    """The final period runs once per fingerprint: a second request returns the stored report."""
+    saved = get_report(db, commit_sha256)
+    if saved is not None:
+        return saved
+    report = compute()
+    text = report if isinstance(report, str) else json.dumps(report)
+    db.execute("INSERT INTO reports (commit_sha256, study_id, report_json, created_at) VALUES (?,?,?,?)",
+               (commit_sha256, sid, text, _now(now)))
+    db.execute("UPDATE studies SET status = 'done', updated_at = ? WHERE id = ?", (_now(now), sid))
+    db.commit()
+    return json.loads(text)
+
+
+def study_by_signature(db, signature: str) -> dict | None:
+    row = db.execute("SELECT id FROM studies WHERE signature = ?", (signature,)).fetchone()
+    return get_study(db, row[0]) if row else None

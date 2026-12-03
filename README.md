@@ -17,10 +17,10 @@ The result is a verdict (holds, does not hold, not enough data) backed by six te
 | Milestone | What | State |
 |---|---|---|
 | H1 | Data verification against the CoinGecko API | done |
-| H2 | Ingestion, point-in-time universe, snapshot | in progress |
-| H3 | Simulation engine and risk metrics | pending |
-| H4 | Train/final split, tests T1 to T6, verdict | pending |
-| H5 | Rule schema, API, minimal chat | pending |
+| H2 | Ingestion, point-in-time universe, snapshot | done |
+| H3 | Simulation engine and risk metrics | done |
+| H4 | Train/final split, tests T1 to T6, verdict | done |
+| H5 | Rule schema, API, minimal chat | in progress |
 | H6 | On-chain commitment and public verification | pending |
 
 Each milestone is closed only when its checks pass. The output of every run is kept in `docs/verification/`.

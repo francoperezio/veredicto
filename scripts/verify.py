@@ -17,10 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def run(h: int) -> bool:
-    out = subprocess.run(
-        [sys.executable, "-m", "pytest", "-m", f"h{h}", "-rA", "--no-header", "-p", "no:cacheprovider", "-q"],
-        cwd=ROOT, capture_output=True, text=True,
-    ).stdout
+    flags = ["-rA", "--no-header", "-p", "no:cacheprovider", "-q"]
+    out = subprocess.run([sys.executable, "-m", "pytest", "-m", f"h{h}", *flags], cwd=ROOT, capture_output=True, text=True).stdout
+    if h in (3, 4, 5):   # extracted functions against the original gs-quant, in its own environment
+        out += "\n" + subprocess.run(["uv", "run", "--with", "gs-quant", "pytest", "engine/vendor/tests", "-m", f"h{h} and contrast", *flags],
+                                     cwd=ROOT, capture_output=True, text=True).stdout
     crit = defaultdict(lambda: defaultdict(int))
     for status, name in re.findall(r"^(PASSED|FAILED|ERROR|SKIPPED).*?(test_h\d+_\d+\w*)", out, re.M):
         m = re.match(r"test_h(\d+)_(\d+)", name)
@@ -40,8 +41,7 @@ def run(h: int) -> bool:
         lines.append(f"H{hh}.{c} {verdict} ({detail})")
     if not crit:
         lines.append("no tests found for this milestone")
-    tail = out.strip().splitlines()[-1] if out.strip() else ""
-    lines.append(tail)
+    lines += [ln for ln in out.splitlines() if re.match(r"\d+ (passed|failed|skipped)|=+ .*(passed|failed)", ln)]
     text = "\n".join(lines)
     print(text)
     if not ok:

@@ -11,6 +11,7 @@ dependencies = [
   "pydantic>=2.7",
   "fastapi>=0.111",
   "uvicorn>=0.30",
+  "solders>=0.29.0",
 ]
 
 [dependency-groups]

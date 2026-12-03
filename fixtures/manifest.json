@@ -1,0 +1,1 @@
+{"candles":52728,"end_ts":1796331600,"files":[{"path":"pools.parquet","sha256":"1e55716c953604812474d14bdbb2ca954a1b74d2c0a967320c59fd3eb51e1703"},{"path":"ohlcv_1h.parquet","sha256":"baf69afb38189aa9388ce7b2b1019c2bb0b71f67c7923cb3ab31639f7b76571c"}],"pools":200,"source":"coingecko-onchain, subset of 9456b6e1096c","start_ts":1783620000,"version":"snapshot.v1"}
