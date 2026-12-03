@@ -1,64 +1,134 @@
 # Veredicto
 
-Tell it a trading rule in your own words. Veredicto tells you, with evidence you can verify on Solana, whether the rule holds up on the real history of Solana DEX pools, including the pools that died.
+Tell it a trading rule in your own words. Veredicto tells you, with evidence anyone can verify on Solana, whether the rule holds up on the real history of Solana DEX pools, including the pools that died.
 
-Built for the Long Tail hackathon (CoinGecko API + Superteam), Trading & Financial Markets track. Work in progress: built in public since December 1, 2026.
+Built for the Long Tail hackathon (CoinGecko API + Superteam), Trading & Financial Markets track. Everything in this repository was written from December 1, 2026; the only code that existed before is the part adapted from gs-quant (see [Credits](#credits)).
 
 ## What it does
 
-1. **No survivorship bias.** Rules are tested on the pools that existed at each moment, not on the ones that survived. Dead pools stay in the universe.
-2. **No tuning after the fact.** You explore on the older 70% of the history. Then you freeze the rule: its hash is written to Solana in a Memo transaction you sign. Only then is the rule tested, once, on the final 30% it never saw.
-3. **Costs in plain sight.** Pool fee, price impact, network cost and forced liquidations are reported separately.
+1. **No survivorship bias.** A rule is tested on the pools that existed at each moment, dead ones included. The report shows the result with and without them.
+2. **No tuning after the fact.** You explore on the older 70% of the history, as often as you like, and every run is counted. Then you freeze the rule: its fingerprint goes into a Solana Memo transaction you sign. Only then does the rule run, once, on the final 30% it never saw.
+3. **Costs in plain sight.** Pool fee, price impact, network cost and forced liquidations are reported one by one, and the impact model is checked against real trades.
+4. **A verdict, not a number.** "Holds", "does not hold" or "not enough data", from six tests (T1 to T6): uncertainty of the result, costs doubled, one bar of delay, random-timing placebos tightened by the number of rules you tried, dead pools, and two benchmarks.
 
-The result is a verdict (holds, does not hold, not enough data) backed by six tests, never a single number.
+Around that: a rule editor fed by text or voice, a full report with charts G1 to G7, a gallery of eleven more charts, a second mode that looks up the past stretches that resemble a pool today, and an MCP server so an agent can do the same walk.
 
-## Status
+## Screenshots
+
+| | |
+|---|---|
+| ![The report: verdict, tests and equity curve](docs/verification/h8-report-real-snapshot.png) | ![Pool map and one pool's price with the rule's trades](docs/verification/h8-tab-pools.png) |
+| ![Gallery of charts drawn from the stored report](docs/verification/h9-gallery.png) | ![Historical analogies against chance](docs/verification/h10-analogs-real-pool.png) |
+
+## Installation
+
+You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12), Node 20 or newer with [pnpm](https://pnpm.io/), and `make`.
+
+```bash
+git clone https://github.com/francoperezio/veredicto.git
+cd veredicto
+make demo-offline
+```
+
+Open http://localhost:8000. That is the whole product on the small snapshot in `fixtures/` (200 pools, 45 of them dead): no API key, no wallet, no network. Start from the example rule, test it on development, freeze it and read the verdict; it takes a couple of minutes. In this mode the freeze is kept in a local file and every screen says "offline", because a commitment nobody else can see proves nothing.
+
+Or with Docker: `docker build -t veredicto . && docker run -p 8000:8000 veredicto`.
+
+### With keys
+
+Copy `.env.example` to `.env.local` and fill in what you need:
+
+| Variable | What it turns on | Without it |
+|---|---|---|
+| `COINGECKO_API_KEY` | Downloading data (Analyst plan or higher) | You use `fixtures/` |
+| `ANTHROPIC_API_KEY` | Words to rule, edit by order, explain the verdict, chart requests | You fill the form |
+| `XAI_API_KEY` | The microphone button | You type |
+| `SOLANA_CLUSTER`, `SERVER_KEYPAIR` | Where the freeze is written (devnet by default) and the fallback wallet | Sign with your own wallet |
+
+```bash
+uv run python -m engine.ingest --pools 800 --days 180      # download pools and hourly candles
+uv run python -m engine.snapshot build                     # freeze them into data/snapshots/main
+uv run python -m engine.snapshot sol --path data/snapshots/main          # daily SOL price, for the beta
+uv run python -m engine.costs_validation --path data/snapshots/main      # check the impact model on real trades
+make serve                                                 # http://localhost:8000 on the full snapshot
+```
+
+A report from the command line, no server: `uv run python -m engine.verdict --rule examples/volume_spike.json --path fixtures --seed 1`.
+
+## How CoinGecko API is used
+
+CoinGecko's onchain (GeckoTerminal) endpoints are the raw material of every number in the product.
+
+| Endpoint | Used for |
+|---|---|
+| `/onchain/pools/megafilter` | Discovering Solana pools by DEX (ten ids: Raydium, Orca, Meteora, pump.fun, PumpSwap and their variants) and creation date. Paging back in time is how dead pools get into the universe |
+| `/onchain/networks/solana/pools/{address}/ohlcv/hour` | Six months of hourly candles per pool: what the engine simulates on |
+| `/onchain/networks/solana/pools/{address}/trades` | Real trades, to measure how far the price-impact model is from what happened |
+| `/coins/solana/market_chart/range` | Daily SOL price, for the report's beta |
+
+The data is frozen into a snapshot with a manifest and a hash. The hash goes into the on-chain commitment, so a verdict names the exact data it was computed on. "Data provided by CoinGecko" is shown wherever the data is: the sidebar, every report and the analogies screen.
+
+## How Solana is used
+
+- **The universe.** Every pool is a Solana DEX pool.
+- **The commitment.** Freezing a rule builds a fingerprint: the SHA-256 of the rule, the snapshot hash, the engine version, the final period, the seed and the number of rules tried. It is written as `veredicto:v1:<fingerprint>` in a Memo transaction signed in the user's wallet (Phantom or any Wallet Standard wallet). The server reads the transaction back from the chain and refuses to run the final period unless the memo and the signer match.
+- **Public verification.** `/verify/<signature>` recomputes the fingerprint from the published rule and compares it with the memo on chain. The block time shows the rule existed before its final test ran.
+- **Fallback.** Without a wallet, the server's own wallet can sign, and the report says "signed by the server, not by the user".
+
+Devnet by default; set `SOLANA_CLUSTER=mainnet-beta` for mainnet.
+
+## MCP server
+
+The service speaks MCP over HTTP at `/mcp`, so an agent can translate, validate, explore, freeze, ask for the verdict and get charts as images. It is a thin layer over the same API: counters, the hourly limit and the signature check are enforced by the server, not by the agent.
+
+1. Start the service (`make serve` or `make demo-offline`).
+2. In the web app, open "Access key" in the sidebar and copy your key.
+3. Add the server to your MCP client. For Claude Code: `claude mcp add --transport http veredicto http://localhost:8000/mcp --header "X-Veredicto-Key: <your key>"`. Any client that takes a URL and a header works the same way.
+4. Ask: "Test this rule with Veredicto: buy when hourly volume is 3 times its average and price rose 5%, sell at +15% or -8%."
+
+Studies made by the agent appear in the web app under the same key. Tools: `translate_rule`, `validate_rule`, `explore_rule`, `freeze_rule`, `request_verdict`, `make_chart`, `query_analogs`, `list_studies`, `get_study`.
+
+## Run the checks
+
+```bash
+make verify H=4            # one milestone
+make verify-through H=11   # milestones 1 to 11
+```
+
+Each milestone of the spec has criteria, and each criterion has tests named after it (`test_h4_2_*` checks H4.2). A milestone is closed only when its checks pass; the output of every run is kept in `docs/verification/`. Checks that need a key (live API, language model, voice) are skipped without it; everything else runs on synthetic data or on `fixtures/`.
 
 | Milestone | What | State |
 |---|---|---|
 | H1 | Data verification against the CoinGecko API | done |
 | H2 | Ingestion, point-in-time universe, snapshot | done |
 | H3 | Simulation engine and risk metrics | done |
-| H4 | Train/final split, tests T1 to T6, verdict | done |
-| H5 | Rule schema, API, minimal chat | done |
+| H4 | Development/final split, tests T1 to T6, verdict | done |
+| H5 | Rule schema, API, chat | done |
 | H6 | On-chain commitment and public verification | done with the server wallet on devnet; signing in Phantom still to be checked by hand |
 | H7 | Text and voice to rule, edit by order, explain the verdict | done: 20 of 20 test sentences (English and Spanish) |
-| H8 | Cost model checked against real trades, full report with charts G1 to G7 and exports | done: impact model overestimates real impact by 75% on 1,444 trades |
-| H9 | Gallery A1 to A11, event study (X4), charts asked for in words | done: 11 templates drawn from the stored report, none reruns the simulation |
-| H10 | Historical analogies: neighbours of a pool's last 48 bars, against random stretches, 12 real cases | done: 35 of 40 planted stretches recovered on synthetic data; session with a real trader pending |
-| H11 | MCP server over HTTP with nine tools, access key shared with the web, duplicate and archive | done: checked with an MCP client over HTTP; test with Grok Bot pending |
+| H8 | Cost model checked against real trades, full report with charts G1 to G7 and exports | done: the impact model overestimates real impact by 75% on 1,444 trades |
+| H9 | Gallery A1 to A11, event study, charts asked for in words | done |
+| H10 | Historical analogies against random stretches, 12 real cases | done; session with a real trader pending |
+| H11 | MCP server with nine tools, access key shared with the web, duplicate and archive | done; test with Grok Bot pending |
+| H12 | Repository closed: this README, offline run on a clean machine | see `docs/verification/h12.txt` |
 
-Each milestone is closed only when its checks pass. The output of every run is kept in `docs/verification/`.
+## What it does not do
 
-## Run it
+It does not execute or sign trades. Liquidity is approximated by traded volume and price impact by a square-root model; candles are hourly; a pool the data source never listed is missing. One period and one data source: a rule that holds here is not a promise about the future. The report lists these limits next to its numbers.
 
-```
-make demo-offline        # builds the web app and serves everything on http://localhost:8000 from fixtures/, no API key
-make serve               # same, on the full snapshot in data/snapshots/main
-uv run python -m engine.ingest --pools 800 --days 180 && uv run python -m engine.snapshot build   # download the data (needs COINGECKO_API_KEY)
-uv run python -m engine.verdict --rule examples/volume_spike.json --path fixtures --seed 1       # a full report as JSON
-```
+## Phase 2
 
-The freeze writes `veredicto:v1:<fingerprint>` in a Solana Memo transaction (devnet by default, `SOLANA_CLUSTER` to change it). Without a browser wallet, the server's wallet in `.keys/server-signer.json` signs, and the report says so.
+Designed, not built for the hackathon:
 
-## Run the checks
-
-```bash
-uv sync
-make verify H=1          # one milestone
-make verify-through H=3  # milestones 1 to 3
-```
-
-Checks that call the live API need `COINGECKO_API_KEY` in `.env.local` (see `.env.example`); without it they are skipped. Everything else runs on synthetic data or on `fixtures/`.
-
-## How CoinGecko API is used
-
-Onchain DEX endpoints are the raw material: `megafilter` to discover pools by age (which is how dead pools are found), pool OHLCV for the candles the engine simulates on, and pool trades to check the cost model against real executions.
-
-## How Solana is used
-
-The universe is Solana DEX pools (Raydium, Orca, Meteora, pump.fun, PumpSwap). Before the final test, the user signs a Memo transaction carrying the hash of the frozen rule, the data snapshot, the engine version and the number of rules tried. Anyone can verify it later.
+- Real execution from the user's wallet.
+- Rules on 5-minute, 15-minute and daily bars.
+- Analogies as a rule condition ("enter when the look-alikes ended up"), judged by the same six tests.
+- Live paper tracking of a frozen rule after its verdict.
 
 ## Credits
 
-Risk metrics, technical indicators and statistics are adapted from [gs-quant](https://github.com/goldmansachs/gs-quant) (Apache 2.0); see `engine/vendor/gs_quant/`. Market data by [CoinGecko](https://www.coingecko.com/en/api).
+- Risk metrics, technical indicators, statistics and the event-study window are adapted from [gs-quant](https://github.com/goldmansachs/gs-quant) by Goldman Sachs (Apache License 2.0). The extracted code, the original license and notice, and what was changed are in `engine/vendor/gs_quant/`. Each extracted function is checked against the original library to 1e-9 (`make contrast`).
+- Market data: [CoinGecko API](https://www.coingecko.com/en/api).
+- Language model: Claude, by Anthropic. Speech to text: xAI.
+
+Everything else in this repository is original work for the hackathon.

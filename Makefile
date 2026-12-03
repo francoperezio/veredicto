@@ -15,14 +15,18 @@ verify-through:
 web:
 	cd web && pnpm install && pnpm build
 
-# the whole product on the small snapshot in fixtures/, no API key needed
+# the whole product on the small snapshot in fixtures/: no API key, no wallet, no network (the freeze is kept in a local file)
 demo-offline: web
-	VEREDICTO_SNAPSHOT=fixtures VEREDICTO_DATA=data/demo $(PY) uvicorn api.main:app --port 8000
+	VEREDICTO_SNAPSHOT=fixtures VEREDICTO_DATA=data/demo SOLANA_CLUSTER=offline $(PY) uvicorn api.main:app --port 8000
 
 serve: web
 	$(PY) uvicorn api.main:app --port 8000
 
+# what a judge does on a clean machine: clone, demo-offline, the flow up to the verdict with a stopwatch (needs Docker)
+clean-run:
+	sh scripts/clean_run.sh
+
 contrast:
 	uv run --with gs-quant pytest engine/vendor/tests -m contrast
 
-.PHONY: verify verify-through contrast web demo-offline serve
+.PHONY: verify verify-through contrast web demo-offline serve clean-run

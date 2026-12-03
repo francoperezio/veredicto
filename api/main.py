@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 import mcp_server
 from api import voice
-from api.solana import Chain
+from api.solana import Chain, LocalChain
 from engine import commit as commitment
 from engine import report as full_report
 from engine import analogs, charts, costs_validation, simulate, snapshot, store, translator, verdict
@@ -79,6 +79,12 @@ class VerdictIn(BaseModel):
     signature: str | None = None  # omit when the server signs
 
 
+PROVES = ("This exact rule existed at that time, before the final period ran. "
+          "It does not prove no other rules were tried: see the counters and test T4.")
+PROVES_OFFLINE = ("Offline demo: the fingerprint is kept in a local file on this machine, not on Solana, so it proves nothing to anyone else. "
+                  "Run the service with a Solana cluster to get a public, timestamped commitment.")
+
+
 class ArchiveIn(BaseModel):
     archived: bool = True
 
@@ -110,7 +116,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
     engine_id = f"{verdict.engine_version()}/y={costs.impact_y:g}"
     names = dict(zip(snap.pools.address, snap.pools.name))
     db = store.connect(db_path or DATA_DIR / "veredicto.sqlite")
-    chain = chain or Chain()
+    chain = chain or (LocalChain(DATA_DIR) if os.environ.get("SOLANA_CLUSTER") == "offline" else Chain())
     panels: dict[int, Panel] = {}
 
     @contextlib.asynccontextmanager
@@ -384,11 +390,11 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                       "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"], "final_period_reuse": reuse,
                       "commitment": {"commit": c, "commit_sha256": s["commit_sha256"], "memo": expected,
                                      "signature": signature, "signer": s["signer"], "signed_by_server": s["signed_by_server"],
-                                     "signed_by": "signed by the server, not by the user" if s["signed_by_server"] else "signed by the user's wallet",
+                                     "signed_by": ("offline demo, not written to Solana" if s["cluster"] == "offline" else
+                                                   "signed by the server, not by the user" if s["signed_by_server"] else "signed by the user's wallet"),
                                      "slot": tx["slot"], "block_time": tx["block_time"], "cluster": s["cluster"],
                                      "explorer_url": chain.explorer_url(signature),
-                                     "what_it_proves": "This exact rule existed at that time, before the final period ran. "
-                                                       "It does not prove no other rules were tried: see the counters and test T4."},
+                                     "what_it_proves": PROVES_OFFLINE if s["cluster"] == "offline" else PROVES},
                       **out}
             return verdict.dumps(report)
 

@@ -81,6 +81,7 @@ function Workspace() {
           <p><strong>{status.pools}</strong> Solana pools, <strong>{status.dead_pools}</strong> dead</p>
           <p>{day(status.from)} to {day(status.to)}</p>
           <p className="mono">snapshot {short(status.snapshot, 6)}</p>
+          <p id="attribution"><a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data provided by CoinGecko</a></p>
         </footer>
       </aside>
       <main>
@@ -189,7 +190,7 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
           {study.status === "frozen" && (
             <div className="actions">
               <button id="sign" className="primary" disabled={!!busy} onClick={() => signAndRun(msg.content)}>
-                {msg.content.signed_by_server ? "Sign with the server wallet and run the verdict" : "Sign in your wallet and run the verdict"}
+                {msg.content.cluster === "offline" ? "Run the verdict (offline demo)" : msg.content.signed_by_server ? "Sign with the server wallet and run the verdict" : "Sign in your wallet and run the verdict"}
               </button>
             </div>
           )}
@@ -241,11 +242,12 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
           <h2>Freeze this rule</h2>
           <p>Freezing locks the rule. Its fingerprint goes into a Solana transaction, and after that the rule runs once on the final period. You cannot edit or explore this study again.</p>
           <div className="actions">
-            <button id="freeze-wallet" className="primary" disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</button>
-            {status.server_wallet && <button id="freeze-server" disabled={!!busy} onClick={() => freezeWith(false)}>Freeze, let the server sign</button>}
+            {status.cluster !== "offline" && <button id="freeze-wallet" className="primary" disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</button>}
+            {status.server_wallet && <button id="freeze-server" className={status.cluster === "offline" ? "primary" : ""} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</button>}
             <button className="ghost" disabled={!!busy} onClick={() => setChoosing(false)}>Not yet</button>
           </div>
-          <p className="hint">Network: Solana {status.cluster}. Cost: about 0.000005 SOL. A report signed by the server says so.</p>
+          <p className="hint">{status.cluster === "offline" ? "Offline demo: the fingerprint is kept in a local file on this machine, not on Solana. The report says so."
+            : `Network: Solana ${status.cluster}. Cost: about 0.000005 SOL. A report signed by the server says so.`}</p>
         </section>
       )}
 

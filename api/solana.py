@@ -76,3 +76,36 @@ class Chain:
     def explorer_url(self, signature: str) -> str:
         suffix = "" if self.cluster == "mainnet-beta" else f"?cluster={self.cluster}"
         return f"https://explorer.solana.com/tx/{signature}{suffix}"
+
+
+class LocalChain:
+    """Stand-in for Solana in the offline demo (`SOLANA_CLUSTER=offline`): memos are kept in a local file.
+    It lets the whole flow run on a machine with no wallet and no network. It proves nothing to anyone else,
+    and every screen and report produced with it says "offline"."""
+    cluster = "offline"
+    ADDRESS = "offline-demo-no-wallet"
+
+    def __init__(self, folder: Path):
+        self.path = Path(folder) / "offline-chain.json"
+
+    def _all(self) -> dict:
+        return json.loads(self.path.read_text()) if self.path.exists() else {}
+
+    def get_memo(self, signature: str) -> dict | None:
+        return self._all().get(signature)
+
+    def server_address(self) -> str:
+        return self.ADDRESS
+
+    def send_memo(self, text: str) -> str:
+        import hashlib
+
+        txs = self._all()
+        signature = "offline-" + hashlib.sha256(f"{len(txs)}:{text}".encode()).hexdigest()[:40]
+        txs[signature] = {"memo": text, "signers": [self.ADDRESS], "block_time": int(time.time()), "slot": len(txs) + 1}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(txs))
+        return signature
+
+    def explorer_url(self, signature: str) -> str:
+        return f"/verify/{signature}"
