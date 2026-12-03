@@ -110,7 +110,7 @@ Each milestone of the spec has criteria, and each criterion has tests named afte
 | H9 | Gallery A1 to A11, event study, charts asked for in words | done |
 | H10 | Historical analogies against random stretches, 12 real cases | done; session with a real trader pending |
 | H11 | MCP server with nine tools, access key shared with the web, duplicate and archive | done; test with Grok Bot pending |
-| H12 | Repository closed: this README, offline run on a clean machine | see `docs/verification/h12.txt` |
+| H12 | Repository closed: this README, offline run on a clean machine | done: in a new container, 14 s from `git clone` to the verdict with no keys (`docs/verification/h12-container.txt`); public deployment pending |
 
 ## What it does not do
 

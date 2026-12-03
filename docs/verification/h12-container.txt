@@ -1,0 +1,59 @@
+[h12 offline flow] verdict reached in 1.77 s on cluster offline
+[h12 clean run] prerequisites 31 s, clone to serving 12 s, flow 2 s, clone to verdict 14 s (limit 600)
+Milestone H1 · 2026-12-03 22:04 UTC · git 47adaff
+Milestone H2 · 2026-12-03 22:04 UTC · git 47adaff
+H2.1 PASS (3 passed)
+H2.2 PASS (3 passed)
+H2.3 PASS (1 passed)
+H2.4 PASS (1 passed)
+Milestone H3 · 2026-12-03 22:05 UTC · git 47adaff
+H3.1 PASS (2 passed)
+H3.2 PASS (1 passed)
+H3.3 PASS (2 passed)
+H3.4 PASS (5 passed)
+H3.5 PASS (7 passed)
+Milestone H4 · 2026-12-03 22:05 UTC · git 47adaff
+H4.1 PASS (11 passed)
+H4.2 PASS (2 passed)
+H4.3 PASS (1 passed)
+H4.4 PASS (1 passed)
+H4.5 PASS (16 passed)
+H4.6 PASS (3 passed)
+Milestone H5 · 2026-12-03 22:05 UTC · git 47adaff
+H5.1 PASS (7 passed)
+H5.2 PASS (20 passed)
+H5.4 PASS (2 passed)
+H5.5 PASS (1 passed)
+H5.6 PASS (1 passed)
+Milestone H6 · 2026-12-03 22:05 UTC · git 47adaff
+H6.1 PASS (3 passed)
+H6.2 PASS (1 passed)
+H6.3 PASS (1 passed)
+H6.4 PASS (1 passed)
+H6.5 PASS (1 passed)
+Milestone H7 · 2026-12-03 22:05 UTC · git 47adaff
+H7.1 PASS (5 passed)
+H7.2 PASS (3 passed)
+H7.3 PASS (2 passed)
+H7.4 PASS (3 passed)
+H7.5 PASS (2 passed)
+Milestone H8 · 2026-12-03 22:05 UTC · git 47adaff
+H8.1 PASS (7 passed)
+H8.2 PASS (1 passed)
+H8.3 PASS (3 passed)
+H8.4 PASS (2 passed)
+Milestone H9 · 2026-12-03 22:05 UTC · git 47adaff
+H9.1 PASS (3 passed)
+H9.2 PASS (4 passed)
+H9.3 PASS (2 passed)
+H9.4 PASS (3 passed)
+Milestone H10 · 2026-12-03 22:05 UTC · git 47adaff
+H10.1 PASS (6 passed)
+H10.2 PASS (4 passed)
+Milestone H11 · 2026-12-03 22:05 UTC · git 47adaff
+H11.1 PASS (1 passed)
+H11.2 PASS (2 passed)
+H11.3 PASS (3 passed)
+H11.4 PASS (1 passed)
+H11.5 PASS (2 passed)
+[h12 clean run] regression done
