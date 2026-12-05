@@ -49,7 +49,7 @@ export function Gallery({ study, voice }: { study: string; voice: boolean }) {
         <div className="row">
           <input id="chart-request" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. profit by day of the week" maxLength={500} />
           {voice && mic.supported && <button type="button" id="chart-mic" aria-pressed={mic.recording} className={mic.recording ? "recording" : ""} onClick={mic.toggle}>{mic.recording ? "Stop" : "Speak"}</button>}
-          <button id="chart-ask" disabled={busy || !text.trim()}>{busy ? "Looking…" : "Show"}</button>
+          <button id="chart-ask" className={busy ? "loading" : undefined} disabled={busy || !text.trim()}>{busy ? "Looking…" : "Show"}</button>
         </div>
       </form>
       {notice && <p className="error">{notice}</p>}

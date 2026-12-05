@@ -99,7 +99,7 @@ export function AnalogsPage() {
         <div className="picker__run">
           <label className="field-inline" htmlFor="as-of"><span>As of</span><input id="as-of" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <span className="hint">Empty: the pool's last bar.</span>
-          <button id="run-analogs" className="primary" disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</button>
+          <button id="run-analogs" className={busy ? "primary loading" : "primary"} disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</button>
         </div>
       </form>
 

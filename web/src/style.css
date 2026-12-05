@@ -329,3 +329,79 @@ button.round, .composer .icon, .composer .send, button.link, .thumb { min-height
 .suggestions .arrow { flex: none; color: var(--accent); }
 @media (max-width: 760px) { .start { padding-top: var(--s7); } .start h1 { font-size: 1.5rem; } .suggestions button, .suggestions span { white-space: normal; } }
 .composer:not(:has(#fields)) { padding-left: var(--s3); }
+
+/* ---- motion: CSS only. Things enter with rise/pop, loads fade in. ---- */
+:root { --ease-out: cubic-bezier(.22, 1, .36, 1); --dur: 420ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } }
+@keyframes breathe { 50% { opacity: .45; } }
+
+/* lower start screen */
+.start { min-height: calc(100vh - 2 * var(--s6)); justify-content: center; padding: 12vh 0 var(--s6); }
+
+/* start screen cascade */
+.start > * { animation: rise 600ms var(--ease-out) both; }
+.start > :nth-child(2) { animation-delay: 80ms; }
+.start > :nth-child(3) { animation-delay: 160ms; }
+.start > :nth-child(4) { animation-delay: 300ms; animation-name: fade; }
+.suggestions li { animation: rise 500ms var(--ease-out) both; }
+.suggestions li:nth-child(1) { animation-delay: 200ms; } .suggestions li:nth-child(2) { animation-delay: 260ms; } .suggestions li:nth-child(3) { animation-delay: 320ms; }
+.suggestions button { transition: background 200ms, color 200ms; }
+.suggestions .arrow { transition: transform 250ms var(--ease-out); }
+.suggestions button:hover .arrow { transform: translateX(4px); }
+
+/* whole screen swaps (chat, settings tab, home) */
+main > * { animation: fade 300ms ease-out both; }
+
+/* chat */
+.msg { animation: rise var(--dur) var(--ease-out) both; }
+.msg.user { animation-name: from-right; }
+.card, .editor, .questions { animation: pop var(--dur) var(--ease-out) both; }
+.thread > .card[role=dialog] { animation: rise var(--dur) var(--ease-out) both; }
+.error { animation: rise 300ms var(--ease-out) both; }
+
+/* figures cascade in every row */
+.stat-row > .stat { animation: rise 500ms var(--ease-out) both; }
+.stat-row > .stat:nth-child(2) { animation-delay: 60ms; } .stat-row > .stat:nth-child(3) { animation-delay: 120ms; }
+.stat-row > .stat:nth-child(4) { animation-delay: 180ms; } .stat-row > .stat:nth-child(n+5) { animation-delay: 240ms; }
+
+/* report: verdict pops, sections follow */
+.verdict { animation: pop 600ms var(--ease-out) both; }
+.report > section { animation: rise 600ms var(--ease-out) both; }
+.report > section:nth-child(2) { animation-delay: 120ms; } .report > section:nth-child(3) { animation-delay: 200ms; }
+.report > section:nth-child(n+4) { animation-delay: 280ms; }
+
+/* analogies */
+.result { animation: fade 400ms ease-out both; }
+.result > section { animation: rise 600ms var(--ease-out) both; animation-delay: 120ms; }
+.cases > .case { animation: rise 500ms var(--ease-out) both; }
+.cases > .case:nth-child(2) { animation-delay: 40ms; } .cases > .case:nth-child(3) { animation-delay: 80ms; } .cases > .case:nth-child(4) { animation-delay: 120ms; }
+.cases > .case:nth-child(n+5) { animation-delay: 160ms; }
+table.data tbody tr { animation: fade 400ms ease-out both; }
+.rows > * { animation: rise 400ms var(--ease-out) both; }
+
+/* sidebar */
+.study { transition: background 200ms; }
+nav#chats > .study { animation: rise 400ms var(--ease-out) both; }
+
+/* controls */
+button, .button, input, select, textarea, .composer { transition: background 180ms, border-color 180ms, color 180ms, transform 120ms, opacity 180ms; }
+button:active:not(:disabled), .button:active { transform: scale(.97); }
+.send:not(:disabled) { animation: pop 250ms var(--ease-out); }
+.tabs--underline button { transition: color 200ms, box-shadow 250ms var(--ease-out); }
+
+/* every load fades in and breathes while it lasts */
+.busy, .center p, .loading { animation: fade 300ms ease-out both, breathe 1.6s ease-in-out 300ms infinite; }
+button:disabled { transition: opacity 300ms; }
+img, svg[role=img], figure { animation: fade 500ms ease-out both; }
+
+@media (max-width: 760px) {
+  .start { min-height: calc(100vh - 56px - var(--s6)); padding-top: 6vh; }
+  aside.open nav, aside.open .side-foot { animation: rise 300ms var(--ease-out) both; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-name: fade !important; animation-duration: 150ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0ms !important; }
+}

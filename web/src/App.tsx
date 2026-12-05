@@ -101,7 +101,7 @@ function Workspace() {
           <span className="gear"><Gear /></span><span className="lines"><strong>Settings</strong><small>Analogies, data, access key</small></span>
         </a>
       </aside>
-      <main>
+      <main key={page === "settings" ? `settings-${tab}` : study?.id ?? "home"}>
         {page === "settings"
           ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} onKey={(k) => { accessKey.set(k); setKey(k); }}
               archived={archivedRows} onOpen={(id) => open(id)} onUnarchive={async (id) => { await api.archive(id, false); await loadRows(); }} />
@@ -274,7 +274,7 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
               <p className="hint">{explained.source === "model" ? "Written by a language model from the numbers above. It adds no numbers and gives no advice." : "Fixed text built from the numbers above."}</p></>}
           </div>
         </ReportView>
-      ) : <p className="hint">Loading the report…</p>;
+      ) : <p className="hint loading">Loading the report…</p>;
     }
   };
 
