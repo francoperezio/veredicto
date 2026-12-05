@@ -1,3 +1,4 @@
+import { SectionHeader } from "./ui";
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "./api";
 import { Chart, ChartView } from "./Chart";
@@ -38,7 +39,7 @@ export function Gallery({ study, voice }: { study: string; voice: boolean }) {
 
   return (
     <section id="gallery">
-      <h3>More charts</h3>
+      <SectionHeader title="More charts" meta="drawn from the stored report" />
       <p className="badge warn">{catalog.label}</p>
       <p className="hint">Drawn from the data this report already stores. They do not change the verdict or the counters, and they cannot be the basis of a new rule without a fresh development period.</p>
       {pins.length > 0 && <div id="pinned">{pins.map((k) => { const [id, by] = k.split(":"); return (

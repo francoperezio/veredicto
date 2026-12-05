@@ -234,3 +234,11 @@ def test_h7_5_never_proposes_live(report):
         assert set(out) == {"text", "source"} and "rule" not in out, q
         assert tr.numbers(out["text"]) <= allowed, f"{q}: a number that is not in the report"
     assert sum(o["source"] == "model" for o in outs) >= 8, "the model, not the template, should answer most of them"
+
+
+def test_h7_1_short_title_names_the_rule():
+    from engine.translator import build
+    period = {"from": "2026-06-06", "to": "2026-12-03"}
+    said = "Buy when the hourly volume is 3 times the average and the price rose more than 5%"
+    assert build(Draft(title="Volume spike", conditions=DRAFT.conditions), said, period)["name"] == "Volume spike"
+    assert build(Draft(conditions=DRAFT.conditions), said, period)["name"] == said[:60]   # no title: the words, cut

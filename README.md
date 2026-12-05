@@ -11,14 +11,14 @@ Built for the Long Tail hackathon (CoinGecko API + Superteam), Trading & Financi
 3. **Costs in plain sight.** Pool fee, price impact, network cost and forced liquidations are reported one by one, and the impact model is checked against real trades.
 4. **A verdict, not a number.** "Holds", "does not hold" or "not enough data", from six tests (T1 to T6): uncertainty of the result, costs doubled, one bar of delay, random-timing placebos tightened by the number of rules you tried, dead pools, and two benchmarks.
 
-Around that: a rule editor fed by text or voice, a full report with charts G1 to G7, a gallery of eleven more charts, a second mode that looks up the past stretches that resemble a pool today, and an MCP server so an agent can do the same walk.
+Each strategy is a chat: you say the rule in words or by voice, see it as fields, try it, freeze it and read the report in the same thread. Around that: a full report with charts G1 to G7, a gallery of eleven more charts, a second mode (Settings › Analogies) that looks up the past stretches that resemble a pool today, and an MCP server so an agent can do the same walk.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![A rule said in Spanish, turned into fields with the assumptions to accept](docs/screenshots/chat.png) | ![The report: commitment on Solana, verdict and the six tests](docs/screenshots/report.png) |
-| ![Pool map and placebo histogram](docs/screenshots/pool-map.png) | ![Historical analogies against chance](docs/screenshots/analogies.png) |
+| ![Each strategy is a chat: an empty one waiting for a rule](docs/screenshots/chat.png) | ![A rule in Spanish, confirmed and tried on the development period](docs/screenshots/explored.png) |
+| ![The report: verdict and the six tests first](docs/screenshots/report.png) | ![Settings, Analogies tab: what came after the look-alikes, against chance](docs/screenshots/analogies.png) |
 
 ## Installation
 
@@ -82,7 +82,7 @@ Devnet by default; set `SOLANA_CLUSTER=mainnet-beta` for mainnet.
 The service speaks MCP over HTTP at `/mcp`, so an agent can translate, validate, explore, freeze, ask for the verdict and get charts as images. It is a thin layer over the same API: counters, the hourly limit and the signature check are enforced by the server, not by the agent.
 
 1. Start the service (`make serve` or `make demo-offline`).
-2. In the web app, open "Access key" in the sidebar and copy your key.
+2. In the web app, open Settings › Access key and copy your key.
 3. Add the server to your MCP client. For Claude Code: `claude mcp add --transport http veredicto http://localhost:8000/mcp --header "X-Veredicto-Key: <your key>"`. Any client that takes a URL and a header works the same way.
 4. Ask: "Test this rule with Veredicto: buy when hourly volume is 3 times its average and price rose 5%, sell at +15% or -8%."
 

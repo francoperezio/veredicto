@@ -3,6 +3,7 @@ import { Report, Test } from "./api";
 import { Chart } from "./Chart";
 import { Gallery } from "./Gallery";
 import { day, pct, short, usd, when } from "./cards";
+import { KV, SectionHeader, Stat, StatRow, Tabs } from "./ui";
 
 const VERDICTS = { holds: "Holds", does_not_hold: "Does not hold", insufficient_data: "Not enough data" } as const;
 
@@ -18,7 +19,7 @@ function testValue(t: Test): [string, string] {
   }
 }
 
-const Pairs = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="pairs">{rows.map(([k, v]) => <><dt key={k}>{k}</dt><dd key={k + "v"}>{v}</dd></>)}</dl>;
+const Pairs = ({ rows }: { rows: [string, React.ReactNode][] }) => <KV rows={rows} />;
 const TABS = [["pools", "Pools"], ["trades", "Trades"], ["costs", "Costs and survivorship"], ["verification", "Verification"]] as const;
 
 export function ReportView({ r, children, voice }: { r: Report; children?: React.ReactNode; voice?: boolean }) {
@@ -29,21 +30,9 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
   const tradeName = (x: any) => x.name || short(x.pool, 5);
   return (
     <article className={`card report ${r.verdict}`} id="report">
-      <section id="s-header">
-        <p className="eyebrow">Report · {r.rule.name}</p>
-        <p className="plain">{r.plain_text}</p>
-        <Pairs rows={[
-          ["Fingerprint", <span className="mono wrap">{c.commit_sha256}</span>],
-          ["Solana", <><a href={c.explorer_url} target="_blank" rel="noreferrer">{short(c.signature, 10)}</a> · {c.signed_by} · {when(c.block_time)} · {c.cluster}</>],
-          ["Data", <span className="mono">snapshot {short(r.snapshot, 8)} · engine {r.engine} · seed {r.seed}</span>],
-          ["Final period", `${day(r.final_period.from)} to ${day(r.final_period.to)}`],
-        ]} />
-      </section>
-
       <section id="s-verdict">
-        <p className="eyebrow">Verdict on the final period</p>
-        <h2 id="verdict">{VERDICTS[r.verdict]}</h2>
-        {r.reasons.length > 0 && <ul className="reasons">{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+        <p className="eyebrow">Report · {r.rule.name} · verdict on the final period</p>
+        <h2 id="verdict" className="verdict">{VERDICTS[r.verdict]}</h2>
         <table>
           <thead><tr><th>Test</th><th>Result</th><th>Passes if</th><th>Status</th></tr></thead>
           <tbody>
@@ -57,39 +46,53 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
         {children}
       </section>
 
+      <section id="s-header">
+        <SectionHeader title="Rule and provenance" meta="what was frozen, and where" />
+        <p className="plain">{r.plain_text}</p>
+        <Pairs rows={[
+          ["Fingerprint", <span className="mono wrap">{c.commit_sha256}</span>],
+          ["Solana", <span className="stack"><a href={c.explorer_url} target="_blank" rel="noreferrer">{short(c.signature, 10)}</a><small>{c.signed_by} · {when(c.block_time)} · {c.cluster}</small></span>],
+          ["Data", <span className="mono">snapshot {short(r.snapshot, 8)} · engine {r.engine} · seed {r.seed}</span>],
+          ["Final period", `${day(r.final_period.from)} to ${day(r.final_period.to)}`],
+        ]} />
+      </section>
+
       <section id="s-net">
-        <h3>Net result</h3>
-        <dl className="metrics">
-          {([["Return on capital", pct(m.period_return)], ["Annualized", pct(m.annual_return)], ["Sharpe", m.sharpe.toFixed(2)], ["Max drawdown", pct(m.max_drawdown)],
-            ["Volatility, annual", pct(m.volatility)], ["Beta to SOL", m.beta_sol === null ? "n/a" : m.beta_sol.toFixed(2)], ["Trades", String(m.trades)],
+        <SectionHeader title="Net result" meta="final period" />
+        <StatRow>
+          {([["Return on capital", pct(m.period_return)], ["Annualized", pct(m.annual_return)], ["Sharpe", m.sharpe.toFixed(2)], ["Max drawdown", pct(m.max_drawdown)]] as [string, string][])
+            .map(([k, v]) => <Stat key={k} size="xl" label={k} value={v} />)}
+        </StatRow>
+        <StatRow>
+          {([["Volatility, annual", pct(m.volatility)], ["Beta to SOL", m.beta_sol === null ? "n/a" : m.beta_sol.toFixed(2)], ["Trades", String(m.trades)],
             ["Winning trades", `${(m.win_rate * 100).toFixed(0)}%`], ["Average exposure", `${(m.average_exposure * 100).toFixed(0)}% of capital`]] as [string, string][])
-            .map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-        </dl>
+            .map(([k, v]) => <Stat key={k} size="md" label={k} value={v} />)}
+        </StatRow>
         <p className="hint">Capital: {usd(m.capital_usd)} (trade size times the position limit). Against buy and hold {pct(r.tests[5].buy_and_hold_return as number)} and dollars {pct(r.tests[5].usd_return as number, 2)}.</p>
       </section>
 
       <section id="s-source">
-        <h3>Where it comes from</h3>
-        <table><thead><tr><th>Part</th><th>USD</th><th>% of capital per year</th></tr></thead>
+        <SectionHeader title="Where it comes from" meta="USD and % of capital a year" />
+        <table className="data"><thead><tr><th>Part</th><th>USD</th><th>% of capital per year</th></tr></thead>
           <tbody>{r.charts.G4.bars.map((b: any) => <tr key={b.name}><th scope="row">{b.name}</th><td>{usd(b.usd)}</td><td>{b.annual_pct_of_capital.toFixed(1)}%</td></tr>)}
             <tr><th scope="row">Net result</th><td><strong>{usd(m.net_pnl_usd)}</strong></td><td /></tr></tbody></table>
       </section>
 
       <section id="s-survivorship">
-        <h3>Survivorship</h3>
+        <SectionHeader title="Survivorship" meta="test T5" />
         <p>With dead pools: <strong>{pct(t5.return_with_dead_pools)}</strong>. Without them: <strong>{pct(t5.return_without_dead_pools)}</strong>. The difference is <strong>{t5.difference_points.toFixed(1)} points</strong>.</p>
         <p className="hint">{t5.dead_pools_in_scope} of the {m.pools_in_scope} pools are dead today. The rule traded {t5.dead_pools_traded} of them ({t5.trades_in_dead_pools} trades), and {(t5.share_of_losses_from_dead_pools * 100).toFixed(0)}% of all losses came from there.</p>
       </section>
 
       <section id="s-pools">
-        <h3>Pool map</h3>
+        <SectionHeader title="Pool map" meta="click a pool to see its trades" />
         <Chart study={sid} id="G2" onPick={pick} />
         <p className="hint">Click a pool with trades to see its price and the rule's entries and exits.</p>
         <Chart study={sid} id="G3" />
       </section>
 
       <section id="s-worst">
-        <h3>Worst cases</h3>
+        <SectionHeader title="Worst cases" />
         <Pairs rows={[
           ["Worst trade", w.worst_trade ? `${usd(w.worst_trade.net_pnl_usd)} in ${tradeName(w.worst_trade)} (${w.worst_trade.reason.replace(/_/g, " ")})` : "none"],
           ["Longest losing streak", `${w.losing_streak.trades} trades in a row, ${usd(w.losing_streak.net_pnl_usd)}`],
@@ -99,20 +102,20 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
       </section>
 
       <section id="s-costs">
-        <h3>Quality of the cost model</h3>
+        <SectionHeader title="Quality of the cost model" meta="impact model against real trades" />
         <p id="cost-quality">{q.summary}</p>
         {q.status === "validated" && <p className="hint">Measured {q.measured_at.slice(0, 10)} on {q.trades.toLocaleString()} real trades of USD {q.size_usd[0]} to {q.size_usd[1]} in {q.pools} pools. Real impact averaged {(q.real_mean * 100).toFixed(2)}%, the model {(q.model_mean * 100).toFixed(2)}%. Y in use: {q.y_used.toFixed(2)}.</p>}
       </section>
 
       <section id="s-attempts">
-        <h3>Attempts</h3>
+        <SectionHeader title="Attempts" meta="counted since the study started" />
         <p className="counters">Exploratory runs before freezing: <strong>{r.exploratory_runs}</strong> · Different rules tried (N): <strong>{r.rules_tried}</strong></p>
         <p className="hint">{r.attempts.note}</p>
         {r.final_period_reuse && <p id="reuse" className="badge warn" style={{ textTransform: "none" }}>{r.final_period_reuse.note}</p>}
       </section>
 
       <section id="s-limits">
-        <h3>Data and limits</h3>
+        <SectionHeader title="Data and limits" />
         <p>{day(r.data_limits.period.from)} to {day(r.data_limits.period.to)} · {r.data_limits.pools} pools, {r.data_limits.dead_pools} dead · {r.data_limits.bar} bars. Approximated: {r.data_limits.approximations.join("; ")}.</p>
         <details><summary>Limitations</summary><ul>{r.data_limits.limitations.map((x: string) => <li key={x}>{x}</li>)}</ul></details>
       </section>
@@ -122,9 +125,7 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
         <p className="downloads">Export: <a href={`/api/reports/${sid}/export`}>report (JSON)</a> · <a href={`/api/reports/${sid}/export?what=trades`}>trades (CSV)</a></p>
       </section>
 
-      <nav className="tabs" id="tabs" aria-label="Advanced views">
-        {TABS.map(([id, name]) => <button key={id} id={`tab-${id}`} aria-pressed={tab === id} className={tab === id ? "current" : ""} onClick={() => setTab(tab === id ? null : id)}>{name}</button>)}
-      </nav>
+      <Tabs id="tabs" label="Advanced views" items={TABS} value={tab} onChange={(v) => setTab(tab === v ? null : v)} />
       {tab === "pools" && (
         <section className="tab">
           <Chart study={sid} id="G2" onPick={setPool} />

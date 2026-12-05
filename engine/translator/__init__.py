@@ -45,6 +45,7 @@ class DraftCondition(BaseModel):
 
 
 class Draft(BaseModel):
+    title: str | None = None         # a short name for the rule, 2 to 5 words; it names the chat
     questions: list[Question] = []
     timeframe: Literal["1h", "4h"] | None = None
     dexes: list[Dex] | None = None
@@ -90,6 +91,7 @@ class WireCondition(BaseModel):
 
 
 class Wire(BaseModel):
+    title: str
     questions: list[Question]
     timeframe: Literal["1h", "4h", "unstated"]
     dexes: list[Dex]
@@ -104,7 +106,7 @@ class Wire(BaseModel):
         conds = [DraftCondition(indicator=c.indicator, operator=c.operator, value=c.value, window_bars=c.window_bars or None,
                                 window_hours=c.window_hours or None, ma_type=said(c.ma_type),
                                 **{p.name: num(p.name, p.value) for p in c.params}) for c in self.conditions]
-        return Draft(questions=self.questions, timeframe=said(self.timeframe), dexes=self.dexes or None, logic=said(self.logic),
+        return Draft(title=self.title.strip() or None, questions=self.questions, timeframe=said(self.timeframe), dexes=self.dexes or None, logic=said(self.logic),
                      conditions=conds, **{x.field: num(x.field, x.value) for x in self.stated})
 
 
@@ -143,7 +145,9 @@ timeframe: only when they name the bar size ("on 4h bars", "velas de 4 horas").
 `stated` takes one entry per number the person gave for: min_volume_24h_usd, min_pool_age_hours, max_pool_age_hours, max_hold_hours, stop_loss_pct, take_profit_pct, trailing_stop_pct, notional_usd, max_open_positions, max_pct_bar_volume, cooldown_hours. max_hold_hours, cooldown_hours and pool ages are in hours (3 days is 72). Percent fields (stop_loss_pct, take_profit_pct, trailing_stop_pct, max_pct_bar_volume) are positive numbers in percent (a stop at -8% is 8). A filter on the pool's daily volume goes in min_volume_24h_usd, and "pools older than" or "newer than" go in min_pool_age_hours and max_pool_age_hours, not in a condition. logic is "any" only when the person says either condition is enough.
 dexes: only when the person restricts venues. Raydium means raydium, raydium-clmm and raydium-launchlab; Meteora means the four meteora ids; pump.fun is pump-fun; PumpSwap is pumpswap.
 
-If the sentence does not say what triggers the buy in a way that maps to an indicator and a threshold ("buy when it spikes"), return no conditions and instead 1 to 3 short questions, each with 2 to 4 concrete options, in the person's language. Do not ask about fields that have defaults."""
+If the sentence does not say what triggers the buy in a way that maps to an indicator and a threshold ("buy when it spikes"), return no conditions and instead 1 to 3 short questions, each with 2 to 4 concrete options, in the person's language. Do not ask about fields that have defaults.
+
+title: a short name for the rule, 2 to 5 words, in the person's language, saying what it trades on ("Volume spike with momentum", "Rebote tras caída en pools nuevos"). No numbers unless they are the idea itself."""
 
 EDIT_PROMPT = """You receive a trading rule as JSON and an order from its author to change it. Return the list of changes, each as a field path and its new value encoded as JSON. Change only what the order asks for and leave every other field alone.
 
@@ -231,7 +235,7 @@ def build(d: Draft, text: str, period: dict) -> dict:
             window = pick(f"entry.conditions.{i}.window", None, WINDOWS[c.indicator])
         conditions.append({"indicator": c.indicator, "window": window, "params": params, "operator": c.operator, "value": c.value})
     return {
-        "name": " ".join(text.split())[:60] or "Rule", "timeframe": tf,
+        "name": " ".join((d.title or text).split())[:60] or "Rule", "timeframe": tf,
         "universe": {"dexes": pick("universe.dexes", d.dexes, list(DEXES)),
                      "min_volume_24h_usd": pick("universe.min_volume_24h_usd", d.min_volume_24h_usd),
                      "min_pool_age_hours": pick("universe.min_pool_age_hours", d.min_pool_age_hours),

@@ -1,13 +1,18 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, Verification, accessKey, api } from "./api";
-import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, day, short } from "./cards";
+import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
 import { ReportView } from "./Report";
 import { useDictation } from "./voice";
-import { AnalogsPage } from "./Analogs";
+import { Settings, SETTINGS_TABS, SettingsTab } from "./Settings";
 import { RuleEditor, blankRule } from "./RuleEditor";
 import { Connected, connect, signMemo } from "./wallet";
 import { Avatar, colorOf } from "./Avatar";
 
+const EXAMPLES = [
+  "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours.",
+  "Compra pools de menos de una semana cuando el precio cae 15% en 4 horas. Vende a +10% o -10%.",
+  "Buy when the price is above its 24-hour average and volume doubled. Exit after 12 hours.",
+];
 const EXAMPLE_TEXT = "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours. USD 200 per trade, up to 5 positions.";
 
 function exampleRule(status: DataStatus): Rule {
@@ -18,34 +23,51 @@ function exampleRule(status: DataStatus): Rule {
 
 export function App() {
   const m = location.pathname.match(/^\/verify\/(.+)$/);
-  if (location.pathname === "/analogs") return <AnalogsPage />;
   return m ? <VerifyPage signature={m[1]} /> : <Workspace />;
 }
 
+function initialPage(): { page: "thread" | "settings"; tab: SettingsTab } {
+  const p = location.pathname;
+  if (p === "/analogs") return { page: "settings", tab: "analogies" };
+  const m = p.match(/^\/settings(?:\/(\w+))?/);
+  if (m) return { page: "settings", tab: (SETTINGS_TABS.find(([t]) => t === m[1])?.[0] ?? "analogies") as SettingsTab };
+  return { page: "thread", tab: "analogies" };
+}
+
+const Plus = () => <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>;
+const Gear = () => <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.6" fill="none" /><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
+
 function Workspace() {
+  const start = initialPage();
+  const [page, setPage] = useState(start.page);
+  const [tab, setTab] = useState<SettingsTab>(start.tab);
   const [status, setStatus] = useState<DataStatus | null>(null);
   const [rows, setRows] = useState<StudyRow[]>([]);
+  const [archivedRows, setArchivedRows] = useState<StudyRow[]>([]);
   const [study, setStudy] = useState<Study | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
+  const [key, setKey] = useState(accessKey.get);
 
+  const loadRows = useCallback(async () => {
+    const [active, all] = await Promise.all([api.studies(), api.studies(true)]);
+    setRows(active); setArchivedRows(all.filter((r) => r.archived));
+  }, []);
   const open = useCallback(async (id: string | null) => {
     history.pushState(null, "", id ? `/s/${id}` : "/");
+    setPage("thread"); setNavOpen(false);
     setStudy(id ? await api.study(id) : null);
   }, []);
-  const [archived, setArchived] = useState(false);
-  const [key, setKey] = useState(accessKey.get);
-  const refresh = useCallback(async (id: string) => {
-    const [s, list] = await Promise.all([api.study(id), api.studies(archived)]);
-    setStudy(s); setRows(list);
-  }, [archived]);
-  const go = useCallback(async (id: string) => { setRows(await api.studies(archived)); await open(id); }, [archived, open]);
-  useEffect(() => { api.studies(archived).then(setRows).catch(() => {}); }, [archived, key]);
+  const openSettings = (t: SettingsTab) => { history.pushState(null, "", `/settings/${t}`); setTab(t); setPage("settings"); setStudy(null); setNavOpen(false); };
+  const refresh = useCallback(async (id: string) => { const [s] = await Promise.all([api.study(id), loadRows()]); setStudy(s); }, [loadRows]);
+  const go = useCallback(async (id: string) => { await loadRows(); await open(id); }, [loadRows, open]);
+  const newStudy = async () => { const s = await api.newStudy("New study"); await go(s.id); };
+  useEffect(() => { loadRows().catch(() => {}); }, [key, loadRows]);
 
   useEffect(() => {
     (async () => {
       try {
         setStatus(await api.status());
-        setRows(await api.studies());
         const id = location.pathname.match(/^\/s\/(\w+)/)?.[1];
         if (id) setStudy(await api.study(id));
       } catch (e) { setError((e as Error).message); }
@@ -57,57 +79,44 @@ function Workspace() {
 
   return (
     <div className="layout">
-      <aside>
+      <aside className={navOpen ? "open" : ""}>
         <header className="side-head">
           <a className="brand" href="/" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
-          <button className="round" id="new-study" aria-label="New study" title="New study" onClick={async () => { const s = await api.newStudy("New study"); setRows(await api.studies()); open(s.id); }}>
-            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          </button>
+          <button className="round chats-toggle" aria-expanded={navOpen} aria-controls="chats" onClick={() => setNavOpen(!navOpen)}>{navOpen ? "Close" : "Chats"}</button>
+          <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={newStudy}><Plus /></button>
         </header>
-        <nav aria-label="Studies">
-          <a id="open-analogs" className="study" href="/analogs">
-            <Avatar id="analogs" color="#e7e7ea" />
-            <span className="lines"><strong>Analogies</strong><small>What does this pool look like today?</small></span>
-          </a>
+        <nav id="chats" aria-label="Strategies">
           {rows.map((r) => (
-            <a key={r.id} href={`/s/${r.id}`} className={study?.id === r.id ? "study current" : "study"} onClick={(e) => { e.preventDefault(); open(r.id); }}>
+            <a key={r.id} href={`/s/${r.id}`} className={page === "thread" && study?.id === r.id ? "study current" : "study"} onClick={(e) => { e.preventDefault(); open(r.id); }}>
               <Avatar id={r.id} />
-              <span className="lines"><strong>{r.title}</strong><small>{r.archived ? "Archived · " : ""}{r.preview}</small></span>
+              <span className="lines"><strong>{r.title}</strong><small>{r.preview}</small></span>
               {r.status === "frozen" && <i className="dot" title="Frozen: the verdict is waiting for you" />}
             </a>
           ))}
-          {rows.length === 0 && <p className="hint">No studies yet. Press + to start one.</p>}
+          {rows.length === 0 && <p className="hint side-empty">No strategies yet. Press + and say one.</p>}
         </nav>
-        <label className="check"><input id="show-archived" type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived</label>
-        <details className="key">
-          <summary>Access key</summary>
-          <p className="hint">Your studies are listed under this key. Use the same key in another browser or in the MCP server (header X-Veredicto-Key) to see them there.</p>
-          <form onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("key") as string; if (v.trim()) { accessKey.set(v); setKey(v.trim()); open(null); } }}>
-            <input id="access-key" name="key" className="mono" defaultValue={key} key={key} aria-label="Access key" autoComplete="off" spellCheck={false} />
-            <button>Use this key</button>
-          </form>
-        </details>
-        <footer className="data">
-          <p><strong>{status.pools}</strong> Solana pools, <strong>{status.dead_pools}</strong> dead</p>
-          <p>{day(status.from)} to {day(status.to)}</p>
-          <p className="mono">snapshot {short(status.snapshot, 6)}</p>
-          <p id="attribution"><a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data provided by CoinGecko</a></p>
-        </footer>
+        <a id="open-settings" href="/settings/analogies" className={page === "settings" ? "study side-foot current" : "study side-foot"} onClick={(e) => { e.preventDefault(); openSettings(tab); }}>
+          <span className="gear"><Gear /></span><span className="lines"><strong>Settings</strong><small>Analogies, data, access key</small></span>
+        </a>
       </aside>
       <main>
-        {study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} /> : <Welcome status={status} />}
+        {page === "settings"
+          ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} onKey={(k) => { accessKey.set(k); setKey(k); }}
+              archived={archivedRows} onOpen={(id) => open(id)} onUnarchive={async (id) => { await api.archive(id, false); await loadRows(); }} />
+          : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} />
+          : <Welcome status={status} onNew={newStudy} />}
       </main>
     </div>
   );
 }
 
-function Welcome({ status }: { status: DataStatus }) {
+function Welcome({ status, onNew }: { status: DataStatus; onNew: () => void }) {
   return (
     <div className="welcome">
       <h1>Does your trading rule hold up?</h1>
-      <p>State a rule for Solana pools. Try it on the older 70% of the period as many times as you want. When you are ready, freeze it: its fingerprint is written to Solana, and only then the rule runs once on the last 30%, the part nobody looked at.</p>
-      <p>The data covers {status.pools} pools from Raydium, Orca, Meteora, pump.fun and PumpSwap. {status.dead_pools} of them are dead today, and they stay in.</p>
-      <p className="hint">Create a study to start.</p>
+      <p className="lede">Each strategy is a chat. Say a rule for Solana pools, try it on the older 70% of the period as often as you want, then freeze it: its fingerprint goes to Solana and only then the rule runs once on the last 30%, the part nobody looked at.</p>
+      <p className="hint">{status.pools} pools from Raydium, Orca, Meteora, pump.fun and PumpSwap. {status.dead_pools} of them are dead today, and they stay in. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data provided by CoinGecko</a>.</p>
+      <button className="primary" id="welcome-new" onClick={onNew}>New strategy</button>
     </div>
   );
 }
@@ -222,30 +231,38 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
     <div className="thread">
       <header className="thread-head">
         <span className="chip"><Avatar id={study.id} size={22} /><strong>{study.title}</strong></span>
-        <span className="tools">
-          <button id="duplicate" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
-          <button id="archive" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
-        </span>
+        {study.messages.length > 0 && <span className="tools">
+          <button id="duplicate" className="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
+          <button id="archive" className="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
+        </span>}
       </header>
-      <p className="state">
+      {study.messages.length > 0 && <p className="state">
         <span className={`badge ${study.status}`}>{study.status === "done" ? "verdict" : study.status}</span>
         {study.archived && <span className="badge">archived</span>}
         {study.counters.runs > 0 && <CountersLine c={study.counters} />}
-      </p>
+      </p>}
 
       {study.messages.map((msg) => <div key={msg.id} className={`msg ${msg.role}`}>{render(msg)}</div>)}
 
-      {draft && !study.rule && editing === null && (
-        <section className="card starters">
-          <h2>Start with a rule</h2>
-          <p className="hint">{status.translator ? "Say it in your own words in the box below, in English or Spanish" + (status.voice ? ", typed or spoken" : "") + ". Or fill the fields." : "Fill the fields or start from an example."}</p>
-          <button id="start-example" className="example" onClick={() => (status.translator ? setText(EXAMPLE_TEXT) : setEditing(exampleRule(status)))}>{EXAMPLE_TEXT}</button>
-          <button id="start-blank" onClick={() => setEditing(blankRule(status))}>Start from blank fields</button>
+      {draft && !study.rule && editing === null && study.messages.length === 0 && (
+        <section className="empty-chat" id="empty-chat">
+          <Avatar id={study.id} size={56} />
+          <h2>What is the rule?</h2>
+          {status.translator ? (<>
+            <p className="lede">Say when to buy and when to sell, in English or Spanish{status.voice ? ", typed or spoken" : ""}. You will see it as fields before anything runs.</p>
+            <div className="examples">{EXAMPLES.map((x, i) => <button key={x} id={i === 0 ? "start-example" : undefined} type="button" className="example" onClick={() => setText(x)}>{x}</button>)}</div>
+          </>) : (<>
+            <p className="lede">This server has no language model, so the rule is set with fields.</p>
+            <div className="examples">
+              <button id="start-example" type="button" className="example" onClick={() => setEditing(exampleRule(status))}>{EXAMPLE_TEXT}</button>
+              <button id="start-blank" type="button" className="example" onClick={() => setEditing(blankRule(status))}>Start from blank fields</button>
+            </div>
+          </>)}
         </section>
       )}
 
       {showEditor && editing !== null && (
-        <RuleEditor key={`${last?.id}-${changed.join()}`} initial={editing} status={status} changed={changed} onCancel={study.rule ? () => { setEditing(null); setChanged([]); } : undefined}
+        <RuleEditor key={`${last?.id}-${changed.join()}`} initial={editing} status={status} changed={changed} onCancel={() => { setEditing(null); setChanged([]); }}
           onConfirm={async (r) => { await api.setRule(study.id, r); setEditing(null); setChanged([]); await refresh(); }} />
       )}
 
@@ -273,7 +290,7 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </button>
           <label htmlFor="note" className="sr">{study.rule ? "Order to change the rule" : "Your rule in words"}</label>
-          <textarea id="note" rows={1} value={text} onChange={(e) => setText(e.target.value)}
+          <textarea id="note" rows={1} value={text} autoFocus={study.messages.length === 0} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
             placeholder={!status.translator ? `Add a note to ${study.title}` : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
           {status.voice && typeof MediaRecorder !== "undefined" && (

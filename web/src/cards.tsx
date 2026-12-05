@@ -1,4 +1,5 @@
 import { Counters, Exploration, FreezeCard, Metrics, RuleCard, Scope } from "./api";
+import { KV, Stat, StatRow } from "./ui";
 
 export const day = (iso: string) => iso.slice(0, 10);
 export const pct = (x: number, digits = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(digits)}%`;
@@ -61,7 +62,7 @@ export function MetricsRow({ m }: { m: Metrics }) {
     ["Trades in dead pools", String(m.trades_in_dead_pools)],
     ["Costs", usd(m.costs_usd.fees + m.costs_usd.impact + m.costs_usd.network)],
   ];
-  return <dl className="metrics">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+  return <StatRow>{items.map(([k, v]) => <Stat key={k} size="md" label={k} value={v} />)}</StatRow>;
 }
 
 export function ExplorationView({ e }: { e: Exploration }) {
@@ -71,7 +72,6 @@ export function ExplorationView({ e }: { e: Exploration }) {
       <h3>Development period · {day(e.period.from)} to {day(e.period.to)}</h3>
       <Curve points={e.equity_curve} />
       <MetricsRow m={e.metrics} />
-      <CountersLine c={e.counters} />
     </section>
   );
 }
@@ -82,12 +82,12 @@ export function FreezeCardView({ card, children }: { card: FreezeCard; children?
       <p className="badge">Frozen</p>
       <h3>Fingerprint to sign on Solana</h3>
       <p className="mono wrap" id="fingerprint">{card.commit_sha256}</p>
-      <dl className="pairs">
-        <dt>Memo</dt><dd className="mono wrap">{card.memo}</dd>
-        <dt>Signs</dt><dd className="mono wrap">{card.signer}{card.signed_by_server && " (server wallet, not yours)"}</dd>
-        <dt>Network</dt><dd>Solana {card.cluster}</dd>
-        <dt>Estimated cost</dt><dd>{card.estimated_fee_sol} SOL</dd>
-      </dl>
+      <KV rows={[
+        ["Memo", <span className="mono wrap">{card.memo}</span>],
+        ["Signs", <span className="mono wrap">{card.signer}{card.signed_by_server && " (server wallet, not yours)"}</span>],
+        ["Network", `Solana ${card.cluster}`],
+        ["Estimated cost", `${card.estimated_fee_sol} SOL`],
+      ]} />
       <details><summary>What is committed</summary><pre>{JSON.stringify(card.commit, null, 2)}</pre></details>
       {children}
     </section>
