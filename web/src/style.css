@@ -339,7 +339,8 @@ button.round, .composer .icon, .composer .send, button.link, .thumb { min-height
 @keyframes breathe { 50% { opacity: .45; } }
 
 /* lower start screen */
-.start { min-height: calc(100vh - 2 * var(--s6)); justify-content: center; padding: 12vh 0 var(--s6); }
+.start { min-height: calc(100vh - 2 * var(--s6)); justify-content: center; padding: 34vh 0 var(--s6); }
+.start > .hint { font-size: .78rem; max-width: 56ch; opacity: .8; }
 
 /* start screen cascade */
 .start > * { animation: rise 600ms var(--ease-out) both; }
@@ -393,15 +394,47 @@ button:active:not(:disabled), .button:active { transform: scale(.97); }
 .tabs--underline button { transition: color 200ms, box-shadow 250ms var(--ease-out); }
 
 /* every load fades in and breathes while it lasts */
-.busy, .center p, .loading { animation: fade 300ms ease-out both, breathe 1.6s ease-in-out 300ms infinite; }
+.center p, .loading { animation: fade 300ms ease-out both, breathe 1.6s ease-in-out 300ms infinite; }
+
+/* the bar drops from the middle of the start screen to the foot */
+@keyframes drop { from { transform: translateY(-38vh); } }
+.composer.arriving { animation: drop 560ms var(--ease-out) both; }
+
+/* the wait: face twists, squashes into a ball, splits into three dots, comes back; the text shines */
+.busy { display: flex; align-items: center; gap: var(--s3); font-style: normal; margin: 0; animation: fade 300ms ease-out both; }
+.thinking { position: relative; width: 24px; height: 24px; flex: none; }
+.thinking svg { display: block; animation: morph 2.4s var(--ease-out) infinite; }
+.thinking i { position: absolute; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0; animation: dots 2.4s ease-in-out infinite; }
+.thinking i:nth-of-type(1) { left: -2px; } .thinking i:nth-of-type(2) { left: 9px; animation-delay: 90ms; } .thinking i:nth-of-type(3) { left: 20px; animation-delay: 180ms; }
+@keyframes morph {
+  0%, 12% { transform: none; }
+  22% { transform: rotate(-14deg) scale(1.08, .9); }
+  32% { transform: rotate(8deg) scale(.55); }
+  38%, 66% { transform: scale(0); }
+  78% { transform: scale(1.12, .9); }
+  88% { transform: scale(.96, 1.04); }
+  100% { transform: none; }
+}
+@keyframes dots {
+  0%, 34% { opacity: 0; transform: scale(0); }
+  42% { opacity: 1; transform: scale(1.2); }
+  50% { opacity: .5; transform: scale(.7); }
+  58% { opacity: 1; transform: scale(1.1); }
+  68%, 100% { opacity: 0; transform: scale(0); }
+}
+@keyframes shine { to { background-position: -200% 0; } }
+.shimmer, p.loading { color: transparent; background: linear-gradient(90deg, var(--muted) 0 35%, var(--ink) 50%, var(--muted) 65% 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; animation: shine 1.6s linear infinite; }
 button:disabled { transition: opacity 300ms; }
 img, svg[role=img], figure { animation: fade 500ms ease-out both; }
 
 @media (max-width: 760px) {
-  .start { min-height: calc(100vh - 56px - var(--s6)); padding-top: 6vh; }
+  .start { min-height: calc(100vh - 56px - var(--s6)); padding-top: 12vh; }
   aside.open nav, aside.open .side-foot { animation: rise 300ms var(--ease-out) both; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .thinking svg { animation: none !important; } .thinking i { display: none; }
+  .shimmer, p.loading { color: var(--muted); background: none; }
   *, *::before, *::after { animation-name: fade !important; animation-duration: 150ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0ms !important; }
 }

@@ -112,6 +112,12 @@ function Workspace() {
   );
 }
 
+// The wait, alive: the study's face twists, squashes into a ball, splits into three beating dots and comes back.
+function Thinking({ label, id, color }: { label: string; id: string; color?: string }) {
+  const c = color ?? colorOf(id);
+  return <p className="busy" role="status"><span className="thinking" style={{ color: c }}><Avatar id={id} size={24} color={c} /><i /><i /><i /></span><span className="shimmer">{label}…</span></p>;
+}
+
 // Home and an empty chat look the same: a greeting, the text box, then things to try.
 function Start({ status, children, onPick }: { status: DataStatus; children: ReactNode; onPick: (x: string) => void }) {
   return (
@@ -139,21 +145,22 @@ function Welcome({ status, onNew }: { status: DataStatus; onNew: (first?: string
   );
   return (
     <div className="thread">
-      <Start status={status} onPick={setText}>
+      <Start status={status} onPick={(x) => { if (busy) return; setBusy("Opening a chat"); onNew(x); }}>
         <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus
           placeholder="Describe your rule: when to buy, when to sell" onSubmit={() => { setBusy("Opening a chat"); return onNew(text.trim()); }} />
+        {busy && busy !== "Transcribing" && <Thinking label={busy} id="veredicto" color="var(--accent)" />}
         {notice && <p className="error" role="alert">{notice}</p>}
       </Start>
     </div>
   );
 }
 
-function Composer({ text, setText, busy, setBusy, setNotice, voice, placeholder, onSubmit, autoFocus, color, onFields, fieldsLabel }: {
+function Composer({ text, setText, busy, setBusy, setNotice, voice, placeholder, onSubmit, autoFocus, color, onFields, fieldsLabel, arriving }: {
   text: string; setText: (f: (cur: string) => string) => void; busy: string | null; setBusy: (b: string | null) => void; setNotice: (n: string | null) => void;
-  voice: boolean; placeholder: string; onSubmit: () => unknown; autoFocus?: boolean; color?: string; onFields?: () => void; fieldsLabel?: string }) {
+  voice: boolean; placeholder: string; onSubmit: () => unknown; autoFocus?: boolean; color?: string; onFields?: () => void; fieldsLabel?: string; arriving?: boolean }) {
   const mic = useDictation((said) => setText((cur) => (cur ? cur + " " : "") + said), setNotice, (b) => setBusy(b ? "Transcribing" : null));
   return (
-    <form className="composer" onSubmit={(e: FormEvent) => { e.preventDefault(); if (text.trim()) onSubmit(); }}>
+    <form className={arriving ? "composer arriving" : "composer"} onSubmit={(e: FormEvent) => { e.preventDefault(); if (text.trim()) onSubmit(); }}>
       {onFields && <button type="button" className="icon" id="fields" disabled={!!busy} aria-label={fieldsLabel} title={fieldsLabel} onClick={onFields}>
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
       </button>}
@@ -177,6 +184,8 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+  const fromStart = useRef(!!first);
   const [choosing, setChoosing] = useState(false);
   const [wallet, setWallet] = useState<Connected | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -198,7 +207,7 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label); setNotice(null);
     try { await fn(); } catch (e) { setNotice(e instanceof ApiError && e.status === 429 ? `${e.message}. Try again later.` : (e as Error).message); }
-    finally { setBusy(null); await refresh(); }
+    finally { await refresh(); setBusy(null); setPending(null); }
   };
 
   const lastRule = [...study.messages].reverse().find((x) => x.kind === "rule");
@@ -206,7 +215,7 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   const showEditor = draft && (editing !== null || !study.rule);
 
   const send = (t: string) => run(status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving",
-    async () => { setEditing(null); setText(""); await api.sendText(study.id, t); });
+    async () => { setEditing(null); setText(""); setPending(t); await api.sendText(study.id, t); });
   // A chat opened from the home text box arrives with its first message.
   useEffect(() => { if (first) { onFirst?.(); send(first); } }, []);
   const freezeWith = (useWallet: boolean) => run("Freezing", async () => {
@@ -279,8 +288,9 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   };
 
   const empty = draft && !study.rule && editing === null && study.messages.length === 0 && !busy;
+  if (empty) fromStart.current = true;   // ponytail: once shown empty, the bar drops on the first send; old chats open still
   const composer = (
-    <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus={study.messages.length === 0} color={colorOf(study.id)}
+    <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus={study.messages.length === 0} color={colorOf(study.id)} arriving={!empty && fromStart.current}
       onSubmit={() => send(text.trim())} onFields={() => setEditing(study.rule ?? blankRule(status))} fieldsLabel={study.rule ? "Edit the fields" : "Fill the fields"}
       placeholder={!status.translator ? `Add a note to ${study.title}` : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
   );
@@ -288,7 +298,7 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   return (
     <div className="thread">
       {empty && (
-        <Start status={status} onPick={(x) => setText(() => x)}>
+        <Start status={status} onPick={send}>
           {status.translator ? composer : <div className="actions">
             <button id="start-fields" className="primary" onClick={() => setEditing(exampleRule(status))}>Start from an example</button>
             <button id="start-blank" onClick={() => setEditing(blankRule(status))}>Start from blank fields</button></div>}
@@ -328,7 +338,8 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
         </section>
       )}
 
-      {busy && <p className="busy" role="status">{busy}…</p>}
+      {pending && !study.messages.some((m) => m.role === "user" && m.content?.text === pending) && <div className="msg user"><p className="bubble">{pending}</p></div>}
+      {busy && <Thinking label={busy} id={study.id} />}
       {notice && <p className="error" role="alert">{notice}</p>}
 
       {draft && !empty && composer}
