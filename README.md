@@ -17,8 +17,8 @@ Around that: a rule editor fed by text or voice, a full report with charts G1 to
 
 | | |
 |---|---|
-| ![The report: verdict, tests and equity curve](docs/verification/h8-report-real-snapshot.png) | ![Pool map and one pool's price with the rule's trades](docs/verification/h8-tab-pools.png) |
-| ![Gallery of charts drawn from the stored report](docs/verification/h9-gallery.png) | ![Historical analogies against chance](docs/verification/h10-analogs-real-pool.png) |
+| ![A rule said in Spanish, turned into fields with the assumptions to accept](docs/screenshots/chat.png) | ![The report: commitment on Solana, verdict and the six tests](docs/screenshots/report.png) |
+| ![Pool map and placebo histogram](docs/screenshots/pool-map.png) | ![Historical analogies against chance](docs/screenshots/analogies.png) |
 
 ## Installation
 

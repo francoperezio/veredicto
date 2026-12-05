@@ -12,9 +12,9 @@ function Case({ c, horizons }: { c: any; horizons: number[] }) {
   return (
     <figure className="case" id={`case-${c.rank}`}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Neighbour ${c.rank}: ${pct(last)} after ${horizons[horizons.length - 1]} bars`}>
-        <rect x={0} y={0} width={x(c.window_bars - 1)} height={H} fill="#8a8a8f" fillOpacity={0.16} />
-        <line x1={0} x2={W} y1={y(1)} y2={y(1)} stroke="#9a9aa0" strokeDasharray="2 3" />
-        <polyline points={p.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke="#1a1a1e" strokeWidth={1.5} />
+        <rect x={0} y={0} width={x(c.window_bars - 1)} height={H} fill="#9a9aa2" fillOpacity={0.14} />
+        <line x1={0} x2={W} y1={y(1)} y2={y(1)} stroke="#55555c" strokeDasharray="2 3" />
+        <polyline points={p.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke="#ececf0" strokeWidth={1.5} />
       </svg>
       <figcaption><strong>#{c.rank} · {c.name || short(c.pool, 4)}</strong> <span className="hint">{when(c.to_ts).slice(0, 10)} · distance {c.distance.toFixed(2)}</span><br />
         {horizons.map((h) => <span key={h} className={c[`return_${h}`] >= 0 ? "up" : "down"}>{pct(c[`return_${h}`])} at {h}h </span>)}{c.died_within_30d && <span className="badge bad">died</span>}</figcaption>

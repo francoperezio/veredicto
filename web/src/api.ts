@@ -36,7 +36,7 @@ export type Report = { verdict: "holds" | "does_not_hold" | "insufficient_data";
 export type Message = { id: number; role: string; kind: "text" | "rule" | "proposal" | "questions" | "manual" | "note" | "exploration" | "freeze" | "report"; content: any; created_at: number };
 export type Study = { id: string; title: string; status: "draft" | "frozen" | "done"; rule: Rule | null; counters: Counters;
   messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string; archived: boolean; parent_id: string | null };
-export type StudyRow = { id: string; title: string; status: string; updated_at: number; archived: boolean };
+export type StudyRow = { id: string; title: string; status: string; updated_at: number; archived: boolean; preview: string };
 export type DataStatus = { snapshot: string; from: string; to: string; pools: number; dead_pools: number; candles: number;
   dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean };
 export type Verification = { result: "match" | "no match"; match: boolean; signature: string; memo_on_chain: string | null;

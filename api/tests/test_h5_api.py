@@ -154,3 +154,13 @@ def test_h5_6_routes(client, example):
     assert client.post("/api/rules/explore", json={"study_id": sid}).status_code == 422      # no rule yet
     assert client.get("/api/studies/nope").status_code == 404
     assert client.get(f"/api/reports/{sid}").status_code == 404
+
+
+def test_h5_6_study_list_preview(client, example):
+    sid = client.post("/api/studies", json={}).json()["id"]
+    row = lambda: next(r for r in client.get("/api/studies").json()["studies"] if r["id"] == sid)
+    assert row()["preview"] == "No rule yet"
+    client.post(f"/api/studies/{sid}/messages", json={"kind": "rule", "rule": example})
+    assert row()["preview"].startswith(client.get(f"/api/studies/{sid}").json()["messages"][-1]["content"]["plain_text"][:20])
+    client.post("/api/rules/explore", json={"study_id": sid})
+    assert row()["preview"].startswith("Tested on development: ")

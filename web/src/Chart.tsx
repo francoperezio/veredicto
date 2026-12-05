@@ -4,8 +4,8 @@ import { usd } from "./cards";
 
 // One renderer per chart kind. The data comes ready from the server (engine/charts.py), the same spec the PNG and the CSV use.
 const W = 720, H = 280, L = 58, R = 12, T = 12, B = 30;
-const COLORS = ["#1a1a1e", "#3b6fb6", "#8a8a8f", "#c77d0a", "#7a4fb5", "#1a7f4b"], DASH = ["", "6 3", "2 3", "", "6 3", "2 3"];
-const GOOD = "#1a7f4b", BAD = "#b3261e";
+const COLORS = ["#ececf0", "#4d8dff", "#8b8b93", "#e5a83b", "#a78bfa", "#3fb37f"], DASH = ["", "6 3", "2 3", "", "6 3", "2 3"];
+const GOOD = "#3fb37f", BAD = "#ef5b5b";
 
 const tick = (s: any, v: number) => (s.format === "pct" ? `${(v * 100).toFixed(Math.abs(v) < 0.1 && v !== 0 ? 1 : 0)}%` : s.format === "usd" ? usd(v) : String(Number(v.toPrecision(3))));
 const dateOf = (ts: number) => new Date(ts * 1000).toISOString().slice(5, 10);
@@ -33,7 +33,7 @@ function Lines({ s }: { s: any }) {
   return (
     <>
       <Axes s={s} lo={lo} hi={hi} y={y} xLabels={[[L + 16, xl(s.x[0])], [x(mid), xl(mid)], [W - R - 16, xl(s.x[s.x.length - 1])]]} />
-      {s.x_kind === "offset" && <line x1={x(0)} x2={x(0)} y1={T} y2={H - B} stroke="#9a9aa0" strokeDasharray="2 3" />}
+      {s.x_kind === "offset" && <line x1={x(0)} x2={x(0)} y1={T} y2={H - B} stroke="#55555c" strokeDasharray="2 3" />}
       {s.band && <polygon className="band" points={`${path(s.band.high)} ${s.band.low.map((p: number, i: number) => `${x(s.x[i])},${y(p)}`).reverse().join(" ")}`} />}
       {s.series.map((ser: any, i: number) => <polyline key={ser.name} points={path(ser.values)} fill="none" stroke={COLORS[i % 6]} strokeWidth={i ? 1.4 : 2.2} strokeDasharray={DASH[i % 6]} />)}
       {s.kind === "price"
@@ -67,7 +67,7 @@ function Hist({ s }: { s: any }) {
   return (
     <>
       <Axes s={{ format: "num" }} lo={0} hi={top} y={y} xLabels={[[L + 14, tick(s, e[0])], [W - R - 14, tick(s, e[e.length - 1])]]} />
-      {c.map((n, i) => <rect key={i} x={x(e[i]) + 0.5} width={Math.max(x(e[i + 1]) - x(e[i]) - 1, 1)} y={y(n)} height={y(0) - y(n)} fill="#b9b9be" />)}
+      {c.map((n, i) => <rect key={i} x={x(e[i]) + 0.5} width={Math.max(x(e[i + 1]) - x(e[i]) - 1, 1)} y={y(n)} height={y(0) - y(n)} fill="#5a5a62" />)}
       {s.lines.map((ln: any, i: number) => <g key={ln.name}><line x1={x(ln.value)} x2={x(ln.value)} y1={T} y2={H - B} stroke={i ? BAD : COLORS[0]} strokeWidth={2} strokeDasharray={i ? "5 3" : ""} />
         <text x={x(ln.value) + (x(ln.value) > W / 2 ? -4 : 4)} y={T + 10 + i * 12} textAnchor={x(ln.value) > W / 2 ? "end" : "start"} className="mark">{ln.name}: {tick(s, ln.value)}</text></g>)}
     </>
@@ -81,8 +81,8 @@ function Treemap({ s, onPick }: { s: any; onPick?: (address: string) => void }) 
       {s.items.map((i: any) => { const [x, y, w, h] = i.rect, traded = i.trades > 0;
         return (
           <g key={i.address} onClick={() => traded && onPick?.(i.address)} className={traded && onPick ? "pick" : ""}>
-            <rect x={x * W} y={y * H} width={w * W} height={h * H} fill={!traded ? "#dedee2" : i.value >= 0 ? GOOD : BAD} fillOpacity={traded ? 0.25 + 0.75 * Math.min(Math.abs(i.value) / top, 1) : 1}
-              stroke={i.dashed ? COLORS[0] : "#fff"} strokeDasharray={i.dashed ? "4 3" : ""} />
+            <rect x={x * W} y={y * H} width={w * W} height={h * H} fill={!traded ? "#2a2a2e" : i.value >= 0 ? GOOD : BAD} fillOpacity={traded ? 0.25 + 0.75 * Math.min(Math.abs(i.value) / top, 1) : 1}
+              stroke={i.dashed ? COLORS[0] : "#0e0e10"} strokeDasharray={i.dashed ? "4 3" : ""} />
             {w * h > 0.012 && <text x={(x + w / 2) * W} y={(y + h / 2) * H + 4} textAnchor="middle">{i.label.slice(0, Math.max(4, Math.floor(w * 90)))}</text>}
             <title>{`${i.label} · ${i.dex}${i.dashed ? " · dead today" : ""}\nvolume ${usd(i.size)} · ${i.trades} trades · result ${usd(i.value)}`}</title>
           </g>); })}

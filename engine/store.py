@@ -136,11 +136,34 @@ def get_study(db, sid: str) -> dict | None:
     return s
 
 
+VERDICT_WORDS = {"holds": "holds", "does_not_hold": "does not hold", "insufficient_data": "not enough data"}
+
+
+def preview(kind: str | None, c: dict) -> str:
+    """The last message of a study in one line, for the list."""
+    if kind is None:
+        return "No rule yet"
+    if kind == "exploration":
+        return f"Tested on development: {c['metrics']['trades']} trades"
+    if kind == "freeze":
+        return "Frozen, waiting for the verdict"
+    if kind == "report":
+        return f"Verdict: {VERDICT_WORDS.get(c['verdict'], c['verdict'])}"
+    if kind == "questions":
+        return c["questions"][0]["question"] if c.get("questions") else "A few questions"
+    return c.get("text") or c.get("plain_text") or c.get("reason") or c.get("original_text") or kind
+
+
 def list_studies(db, owner: str = "", archived: bool = False) -> list[dict]:
-    """The studies of one access key. Archived ones only when asked for."""
-    rows = db.execute("""SELECT id, title, status, archived, parent_id, created_at, updated_at FROM studies
-                         WHERE owner_key = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, id""", (owner, int(archived))).fetchall()
-    return [{**dict(r), "archived": bool(r["archived"])} for r in rows]
+    """The studies of one access key, each with its last message as a preview. Archived ones only when asked for."""
+    rows = db.execute("""SELECT s.id, s.title, s.status, s.archived, s.parent_id, s.created_at, s.updated_at, m.kind, m.content_json
+                         FROM studies s LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE study_id = s.id)
+                         WHERE s.owner_key = ? AND (s.archived = 0 OR ?) ORDER BY s.updated_at DESC, s.id""", (owner, int(archived))).fetchall()
+    out = []
+    for r in rows:
+        row = {k: r[k] for k in ("id", "title", "status", "parent_id", "created_at", "updated_at")}
+        out.append({**row, "archived": bool(r["archived"]), "preview": preview(r["kind"], json.loads(r["content_json"] or "{}"))})
+    return out
 
 
 def set_rule(db, sid: str, rule: dict, now=None) -> None:

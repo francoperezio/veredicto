@@ -6,6 +6,7 @@ import { useDictation } from "./voice";
 import { AnalogsPage } from "./Analogs";
 import { RuleEditor, blankRule } from "./RuleEditor";
 import { Connected, connect, signMemo } from "./wallet";
+import { Avatar, colorOf } from "./Avatar";
 
 const EXAMPLE_TEXT = "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours. USD 200 per trade, up to 5 positions.";
 
@@ -57,16 +58,25 @@ function Workspace() {
   return (
     <div className="layout">
       <aside>
-        <a className="brand" href="/" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
-        <button className="primary" id="new-study" onClick={async () => { const s = await api.newStudy("New study"); setRows(await api.studies()); open(s.id); }}>New study</button>
-        <a id="open-analogs" className="study" href="/analogs"><span>What does this pool look like today?</span></a>
+        <header className="side-head">
+          <a className="brand" href="/" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
+          <button className="round" id="new-study" aria-label="New study" title="New study" onClick={async () => { const s = await api.newStudy("New study"); setRows(await api.studies()); open(s.id); }}>
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>
+        </header>
         <nav aria-label="Studies">
+          <a id="open-analogs" className="study" href="/analogs">
+            <Avatar id="analogs" color="#e7e7ea" />
+            <span className="lines"><strong>Analogies</strong><small>What does this pool look like today?</small></span>
+          </a>
           {rows.map((r) => (
             <a key={r.id} href={`/s/${r.id}`} className={study?.id === r.id ? "study current" : "study"} onClick={(e) => { e.preventDefault(); open(r.id); }}>
-              <span>{r.title}</span><small>{r.archived ? "archived · " : ""}{r.status === "done" ? "verdict" : r.status}</small>
+              <Avatar id={r.id} />
+              <span className="lines"><strong>{r.title}</strong><small>{r.archived ? "Archived · " : ""}{r.preview}</small></span>
+              {r.status === "frozen" && <i className="dot" title="Frozen: the verdict is waiting for you" />}
             </a>
           ))}
-          {rows.length === 0 && <p className="hint">No studies yet.</p>}
+          {rows.length === 0 && <p className="hint">No studies yet. Press + to start one.</p>}
         </nav>
         <label className="check"><input id="show-archived" type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived</label>
         <details className="key">
@@ -211,15 +221,17 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
   return (
     <div className="thread">
       <header className="thread-head">
-        <h1>{study.title}</h1>
-        <span className={`badge ${study.status}`}>{study.status === "done" ? "verdict" : study.status}</span>
-        {study.archived && <span className="badge">archived</span>}
-        {study.counters.runs > 0 && <CountersLine c={study.counters} />}
-        <span className="actions tools">
-          <button id="duplicate" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate as a new study</button>
+        <span className="chip"><Avatar id={study.id} size={22} /><strong>{study.title}</strong></span>
+        <span className="tools">
+          <button id="duplicate" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
           <button id="archive" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
         </span>
       </header>
+      <p className="state">
+        <span className={`badge ${study.status}`}>{study.status === "done" ? "verdict" : study.status}</span>
+        {study.archived && <span className="badge">archived</span>}
+        {study.counters.runs > 0 && <CountersLine c={study.counters} />}
+      </p>
 
       {study.messages.map((msg) => <div key={msg.id} className={`msg ${msg.role}`}>{render(msg)}</div>)}
 
@@ -256,13 +268,22 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
 
       {draft && (
         <form className="composer" onSubmit={sendText}>
+          <button type="button" className="icon" id="fields" disabled={!!busy} aria-label={study.rule ? "Edit the fields" : "Fill the fields"} title={study.rule ? "Edit the fields" : "Fill the fields"}
+            onClick={() => setEditing(study.rule ?? blankRule(status))}>
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>
           <label htmlFor="note" className="sr">{study.rule ? "Order to change the rule" : "Your rule in words"}</label>
-          <textarea id="note" rows={2} value={text} onChange={(e) => setText(e.target.value)}
-            placeholder={!status.translator ? "Add a note to this study" : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
+          <textarea id="note" rows={1} value={text} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
+            placeholder={!status.translator ? `Add a note to ${study.title}` : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
           {status.voice && typeof MediaRecorder !== "undefined" && (
-            <button type="button" id="mic" className={recording ? "recording" : ""} aria-pressed={recording} disabled={!!busy && !recording} onClick={toggleMic}>{recording ? "Stop" : "Speak"}</button>
+            <button type="button" id="mic" className={recording ? "icon recording" : "icon"} aria-pressed={recording} aria-label={recording ? "Stop" : "Speak"} title={recording ? "Stop" : "Speak"} disabled={!!busy && !recording} onClick={toggleMic}>
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3" fill="currentColor" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" /></svg>
+            </button>
           )}
-          <button id="send" disabled={!text.trim() || !!busy}>Send</button>
+          <button id="send" className="send" style={{ background: colorOf(study.id) }} disabled={!text.trim() || !!busy} aria-label="Send" title="Send">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
         </form>
       )}
       <div ref={end} />
