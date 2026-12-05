@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Arrow } from "./ui";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
 import { ReportView } from "./Report";
@@ -61,7 +62,8 @@ function Workspace() {
   const openSettings = (t: SettingsTab) => { history.pushState(null, "", `/settings/${t}`); setTab(t); setPage("settings"); setStudy(null); setNavOpen(false); };
   const refresh = useCallback(async (id: string) => { const [s] = await Promise.all([api.study(id), loadRows()]); setStudy(s); }, [loadRows]);
   const go = useCallback(async (id: string) => { await loadRows(); await open(id); }, [loadRows, open]);
-  const newStudy = async () => { const s = await api.newStudy("New study"); await go(s.id); };
+  const [opening, setOpening] = useState<string | null>(null);
+  const newStudy = async (first?: string) => { const s = await api.newStudy("New study"); setOpening(first ?? null); await go(s.id); };
   useEffect(() => { loadRows().catch(() => {}); }, [key, loadRows]);
 
   useEffect(() => {
@@ -83,7 +85,7 @@ function Workspace() {
         <header className="side-head">
           <a className="brand" href="/" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
           <button className="round chats-toggle" aria-expanded={navOpen} aria-controls="chats" onClick={() => setNavOpen(!navOpen)}>{navOpen ? "Close" : "Chats"}</button>
-          <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={newStudy}><Plus /></button>
+          <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()}><Plus /></button>
         </header>
         <nav id="chats" aria-label="Strategies">
           {rows.map((r) => (
@@ -103,25 +105,74 @@ function Workspace() {
         {page === "settings"
           ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} onKey={(k) => { accessKey.set(k); setKey(k); }}
               archived={archivedRows} onOpen={(id) => open(id)} onUnarchive={async (id) => { await api.archive(id, false); await loadRows(); }} />
-          : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} />
+          : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} first={opening} onFirst={() => setOpening(null)} />
           : <Welcome status={status} onNew={newStudy} />}
       </main>
     </div>
   );
 }
 
-function Welcome({ status, onNew }: { status: DataStatus; onNew: () => void }) {
+// Home and an empty chat look the same: a greeting, the text box, then things to try.
+function Start({ status, children, onPick }: { status: DataStatus; children: ReactNode; onPick: (x: string) => void }) {
   return (
-    <div className="welcome">
-      <h1>Does your trading rule hold up?</h1>
-      <p className="lede">Each strategy is a chat. Say a rule for Solana pools, try it on the older 70% of the period as often as you want, then freeze it: its fingerprint goes to Solana and only then the rule runs once on the last 30%, the part nobody looked at.</p>
-      <p className="hint">{status.pools} pools from Raydium, Orca, Meteora, pump.fun and PumpSwap. {status.dead_pools} of them are dead today, and they stay in. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data provided by CoinGecko</a>.</p>
-      <button className="primary" id="welcome-new" onClick={onNew}>New strategy</button>
+    <section className="start" id="empty-chat">
+      <h1>Welcome. What rule do you want to test today?</h1>
+      {children}
+      {status.translator && (
+        <ul className="suggestions">{EXAMPLES.map((x, i) => (
+          <li key={x}><button type="button" id={i === 0 ? "start-example" : undefined} onClick={() => onPick(x)}><Arrow /><span>{x}</span></button></li>))}
+        </ul>
+      )}
+      <p className="hint">{status.pools} Solana pools, {status.dead_pools} of them dead today and kept in. Try a rule on the older 70% as often as you want, freeze it on Solana, and only then it runs on the last 30%. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data provided by CoinGecko</a>.</p>
+    </section>
+  );
+}
+
+function Welcome({ status, onNew }: { status: DataStatus; onNew: (first?: string) => Promise<void> }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  if (!status.translator) return (
+    <div className="thread"><Start status={status} onPick={() => {}}>
+      <button className="primary" id="welcome-new" onClick={() => onNew()}>New strategy</button>
+    </Start></div>
+  );
+  return (
+    <div className="thread">
+      <Start status={status} onPick={setText}>
+        <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus
+          placeholder="Describe your rule: when to buy, when to sell" onSubmit={() => { setBusy("Opening a chat"); return onNew(text.trim()); }} />
+        {notice && <p className="error" role="alert">{notice}</p>}
+      </Start>
     </div>
   );
 }
 
-function Thread({ study, status, refresh, go }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void> }) {
+function Composer({ text, setText, busy, setBusy, setNotice, voice, placeholder, onSubmit, autoFocus, color, onFields, fieldsLabel }: {
+  text: string; setText: (f: (cur: string) => string) => void; busy: string | null; setBusy: (b: string | null) => void; setNotice: (n: string | null) => void;
+  voice: boolean; placeholder: string; onSubmit: () => unknown; autoFocus?: boolean; color?: string; onFields?: () => void; fieldsLabel?: string }) {
+  const mic = useDictation((said) => setText((cur) => (cur ? cur + " " : "") + said), setNotice, (b) => setBusy(b ? "Transcribing" : null));
+  return (
+    <form className="composer" onSubmit={(e: FormEvent) => { e.preventDefault(); if (text.trim()) onSubmit(); }}>
+      {onFields && <button type="button" className="icon" id="fields" disabled={!!busy} aria-label={fieldsLabel} title={fieldsLabel} onClick={onFields}>
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </button>}
+      <label htmlFor="note" className="sr">{placeholder}</label>
+      <textarea id="note" rows={1} value={text} autoFocus={autoFocus} onChange={(e) => setText(() => e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={placeholder} />
+      {voice && typeof MediaRecorder !== "undefined" && (
+        <button type="button" id="mic" className={mic.recording ? "icon recording" : "icon"} aria-pressed={mic.recording} aria-label={mic.recording ? "Stop" : "Speak"} title={mic.recording ? "Stop" : "Speak"} disabled={!!busy && !mic.recording} onClick={() => { setNotice(null); return mic.toggle(); }}>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3" fill="currentColor" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" /></svg>
+        </button>
+      )}
+      <button id="send" className="send" style={color ? { background: color } : undefined} disabled={!text.trim() || !!busy} aria-label="Send" title="Send">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+    </form>
+  );
+}
+
+function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void>; first?: string | null; onFirst?: () => void }) {
   const [editing, setEditing] = useState<Rule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -154,10 +205,10 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
   const draft = study.status === "draft";
   const showEditor = draft && (editing !== null || !study.rule);
 
-  const sendText = (e: FormEvent) => { e.preventDefault(); const t = text.trim(); if (!t) return;
-    return run(status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving", async () => { setEditing(null); await api.sendText(study.id, t); setText(""); }); };
-  const mic = useDictation((said) => setText((cur) => (cur ? cur + " " : "") + said), setNotice, (b) => setBusy(b ? "Transcribing" : null));
-  const recording = mic.recording, toggleMic = () => { setNotice(null); return mic.toggle(); };
+  const send = (t: string) => run(status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving",
+    async () => { setEditing(null); setText(""); await api.sendText(study.id, t); });
+  // A chat opened from the home text box arrives with its first message.
+  useEffect(() => { if (first) { onFirst?.(); send(first); } }, []);
   const freezeWith = (useWallet: boolean) => run("Freezing", async () => {
     let c: Connected | null = null;
     if (useWallet) { c = await connect(); setWallet(c); }
@@ -227,15 +278,29 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
     }
   };
 
+  const empty = draft && !study.rule && editing === null && study.messages.length === 0 && !busy;
+  const composer = (
+    <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus={study.messages.length === 0} color={colorOf(study.id)}
+      onSubmit={() => send(text.trim())} onFields={() => setEditing(study.rule ?? blankRule(status))} fieldsLabel={study.rule ? "Edit the fields" : "Fill the fields"}
+      placeholder={!status.translator ? `Add a note to ${study.title}` : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
+  );
+
   return (
     <div className="thread">
-      <header className="thread-head">
+      {empty && (
+        <Start status={status} onPick={(x) => setText(() => x)}>
+          {status.translator ? composer : <div className="actions">
+            <button id="start-fields" className="primary" onClick={() => setEditing(exampleRule(status))}>Start from an example</button>
+            <button id="start-blank" onClick={() => setEditing(blankRule(status))}>Start from blank fields</button></div>}
+        </Start>
+      )}
+      {!empty && <header className="thread-head">
         <span className="chip"><Avatar id={study.id} size={22} /><strong>{study.title}</strong></span>
         {study.messages.length > 0 && <span className="tools">
           <button id="duplicate" className="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
           <button id="archive" className="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
         </span>}
-      </header>
+      </header>}
       {study.messages.length > 0 && <p className="state">
         <span className={`badge ${study.status}`}>{study.status === "done" ? "verdict" : study.status}</span>
         {study.archived && <span className="badge">archived</span>}
@@ -243,23 +308,6 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
       </p>}
 
       {study.messages.map((msg) => <div key={msg.id} className={`msg ${msg.role}`}>{render(msg)}</div>)}
-
-      {draft && !study.rule && editing === null && study.messages.length === 0 && (
-        <section className="empty-chat" id="empty-chat">
-          <Avatar id={study.id} size={56} />
-          <h2>What is the rule?</h2>
-          {status.translator ? (<>
-            <p className="lede">Say when to buy and when to sell, in English or Spanish{status.voice ? ", typed or spoken" : ""}. You will see it as fields before anything runs.</p>
-            <div className="examples">{EXAMPLES.map((x, i) => <button key={x} id={i === 0 ? "start-example" : undefined} type="button" className="example" onClick={() => setText(x)}>{x}</button>)}</div>
-          </>) : (<>
-            <p className="lede">This server has no language model, so the rule is set with fields.</p>
-            <div className="examples">
-              <button id="start-example" type="button" className="example" onClick={() => setEditing(exampleRule(status))}>{EXAMPLE_TEXT}</button>
-              <button id="start-blank" type="button" className="example" onClick={() => setEditing(blankRule(status))}>Start from blank fields</button>
-            </div>
-          </>)}
-        </section>
-      )}
 
       {showEditor && editing !== null && (
         <RuleEditor key={`${last?.id}-${changed.join()}`} initial={editing} status={status} changed={changed} onCancel={() => { setEditing(null); setChanged([]); }}
@@ -283,26 +331,7 @@ function Thread({ study, status, refresh, go }: { study: Study; status: DataStat
       {busy && <p className="busy" role="status">{busy}…</p>}
       {notice && <p className="error" role="alert">{notice}</p>}
 
-      {draft && (
-        <form className="composer" onSubmit={sendText}>
-          <button type="button" className="icon" id="fields" disabled={!!busy} aria-label={study.rule ? "Edit the fields" : "Fill the fields"} title={study.rule ? "Edit the fields" : "Fill the fields"}
-            onClick={() => setEditing(study.rule ?? blankRule(status))}>
-            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          </button>
-          <label htmlFor="note" className="sr">{study.rule ? "Order to change the rule" : "Your rule in words"}</label>
-          <textarea id="note" rows={1} value={text} autoFocus={study.messages.length === 0} onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
-            placeholder={!status.translator ? `Add a note to ${study.title}` : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
-          {status.voice && typeof MediaRecorder !== "undefined" && (
-            <button type="button" id="mic" className={recording ? "icon recording" : "icon"} aria-pressed={recording} aria-label={recording ? "Stop" : "Speak"} title={recording ? "Stop" : "Speak"} disabled={!!busy && !recording} onClick={toggleMic}>
-              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3" fill="currentColor" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" /></svg>
-            </button>
-          )}
-          <button id="send" className="send" style={{ background: colorOf(study.id) }} disabled={!text.trim() || !!busy} aria-label="Send" title="Send">
-            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
-        </form>
-      )}
+      {draft && !empty && composer}
       <div ref={end} />
     </div>
   );

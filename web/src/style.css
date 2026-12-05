@@ -314,3 +314,18 @@ td { font-variant-numeric: tabular-nums; }
 button.round, .composer .icon, .composer .send, button.link, .thumb { min-height: 0; }
 .tabs--pill button { min-height: 36px; height: 36px; }
 .tabs--underline button { min-height: var(--field-h); }
+
+/* home and empty chat: greeting, text box, suggestions, centred (after ChatGPT's start screen) */
+.start { display: flex; flex-direction: column; align-items: stretch; gap: var(--s5); padding: 18vh 0 var(--s6); }
+.start h1 { text-align: center; font-size: 1.9rem; font-weight: 600; letter-spacing: -.02em; margin: 0 0 var(--s2); }
+.start .composer { position: static; margin: 0; }
+.start > .hint { text-align: center; max-width: 60ch; margin: var(--s4) auto 0; }
+.start > .actions, .start > #welcome-new { align-self: center; }
+.suggestions { list-style: none; margin: 0; padding: 0 var(--s2); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+.suggestions span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.suggestions button { display: flex; gap: var(--s3); align-items: center; width: 100%; min-height: 0; padding: var(--s3) var(--s3); background: none; border: 0; border-radius: 10px;
+  color: var(--muted); text-align: left; white-space: nowrap; }
+.suggestions button:hover { background: var(--panel); color: var(--ink); }
+.suggestions .arrow { flex: none; color: var(--accent); }
+@media (max-width: 760px) { .start { padding-top: var(--s7); } .start h1 { font-size: 1.5rem; } .suggestions button, .suggestions span { white-space: normal; } }
+.composer:not(:has(#fields)) { padding-left: var(--s3); }

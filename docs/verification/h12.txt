@@ -1,5 +1,5 @@
-Milestone H12 · 2026-12-05 14:53 UTC · git 456a4ab
+Milestone H12 · 2026-12-05 15:11 UTC · git 7433035
 H12.1 PASS (3 passed)
 H12.2 PASS (1 passed)
 H12.3 PASS (1 passed)
-[h12 offline flow] verdict reached in 1.84 s, steps {'status': 0.01, 'new study': 0.01, 'rule': 0.02, 'explore on development': 0.05, 'freeze': 0.06, 'verdict on the final period': 1.41, 'chart G1 as PNG': 1.71, 'gallery chart A11': 1.71, 'pools': 1.72, 'analogies': 1.84, 'verify the commitment': 1.84}
+[h12 offline flow] verdict reached in 1.81 s, steps {'status': 0.01, 'new study': 0.01, 'rule': 0.02, 'explore on development': 0.06, 'freeze': 0.06, 'verdict on the final period': 1.39, 'chart G1 as PNG': 1.68, 'gallery chart A11': 1.69, 'pools': 1.69, 'analogies': 1.8, 'verify the commitment': 1.81}
