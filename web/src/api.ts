@@ -38,7 +38,7 @@ export type Study = { id: string; title: string; status: "draft" | "frozen" | "d
   messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string; archived: boolean; parent_id: string | null };
 export type StudyRow = { id: string; title: string; status: string; updated_at: number; archived: boolean; preview: string };
 export type DataStatus = { snapshot: string; from: string; to: string; pools: number; dead_pools: number; candles: number;
-  dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean; runs?: { feed: "coingecko" | "replay" | null; max_pools: number } };
+  dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean; runs?: { feed: "coingecko" | "replay" | null; max_pools: number }; privy_app_id: string | null };
 // Paper runs: real prices, simulated money. All timestamps are unix seconds.
 let clockSkew = 0;   // server clock minus this browser's: an offline replay may run fast
 export const serverNow = () => Date.now() / 1000 + clockSkew;
@@ -82,12 +82,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
-export type User = { name: string | null; email: string | null; avatar: string | null; provider: "google" | "github" };
+export type User = { name: string | null; email: string | null; avatar: string | null; provider: string; wallet: string | null; funded: boolean };
 
 export const api = {
   me: () => call<{ user: User | null }>("GET", "/me").then((r) => r.user),
-  providers: () => call<{ providers: string[] }>("GET", "/auth/providers").then((r) => r.providers),
-  signIn: async (provider: string) => { location.href = (await call<{ url: string }>("POST", `/auth/${provider}/start`)).url; },
+  privySignIn: (token: string) => call<{ user: User }>("POST", "/auth/privy", { token }).then((r) => r.user),
+  fundWallet: () => call<{ signature: string }>("POST", "/wallet/fund"),
   signOut: async () => { await call("POST", "/auth/logout"); localStorage.removeItem("veredicto:key"); location.assign("/app"); },
   status: () => call<DataStatus>("GET", "/data/status"),
   studies: (archived = false) => call<{ studies: StudyRow[] }>("GET", `/studies${archived ? "?archived=true" : ""}`).then((r) => r.studies),

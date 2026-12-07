@@ -207,7 +207,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                 "dexes": DEXES, "indicators": INDICATORS, "timeframes": list(TIMEFRAMES),
                 "engine": engine_id, "cluster": chain.cluster, "server_wallet": chain.server_address(),
                 "translator": llm is not None, "voice": voice.available(),
-                "runs": {"feed": feed.name if feed else None, "max_pools": live.MAX_POOLS}}
+                "runs": {"feed": feed.name if feed else None, "max_pools": live.MAX_POOLS},
+                "privy_app_id": auth.app_id()}
 
     # --- studies and their thread ---------------------------------------------------------------
 

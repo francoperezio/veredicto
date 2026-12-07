@@ -92,7 +92,7 @@ The service speaks MCP over HTTP at `/mcp`, so an agent can translate, validate,
 3. Add the server to your MCP client. For Claude Code: `claude mcp add --transport http veredicto http://localhost:8000/mcp --header "X-Veredicto-Key: <your key>"`. Any client that takes a URL and a header works the same way.
 4. Ask: "Test this rule with Veredicto: buy when hourly volume is 3 times its average and price rose 5%, sell at +15% or -8%."
 
-Studies made by the agent appear in the web app under the same key. Tools: `translate_rule`, `validate_rule`, `explore_rule`, `freeze_rule`, `request_verdict`, `make_chart`, `query_analogs`, `list_studies`, `get_study`, `start_run`, `list_runs`, `stop_run`.
+Studies made by the agent appear in the web app under the same key. With `PRIVY_APP_ID` and `PRIVY_APP_SECRET` set, the web app offers Sign in (Privy: email, Google, GitHub or a wallet): signing in links the key of that browser to an account, so every key signed in to it, on any device or in an MCP client, sees the same studies. Each account comes with a Solana wallet that can sign the freeze; on devnet the server wallet sends it 0.002 SOL once to pay for the memo. Without those variables the app stays anonymous, key only. Tools: `translate_rule`, `validate_rule`, `explore_rule`, `freeze_rule`, `request_verdict`, `make_chart`, `query_analogs`, `list_studies`, `get_study`, `start_run`, `list_runs`, `stop_run`.
 
 ## Runs
 
