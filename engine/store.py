@@ -49,8 +49,8 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  provider TEXT NOT NULL,                     -- google | github
-  subject TEXT NOT NULL,                      -- the provider's id for the person
+  provider TEXT NOT NULL,                     -- privy (google | github in accounts made before it)
+  subject TEXT NOT NULL,                      -- the provider's id for the person (Privy's DID)
   email TEXT, name TEXT, avatar TEXT,
   created_at INTEGER NOT NULL,
   UNIQUE (provider, subject)
@@ -67,6 +67,9 @@ COLUMNS = ("owner_key TEXT NOT NULL DEFAULT ''",      # hash of the access key t
            "archived INTEGER NOT NULL DEFAULT 0",
            "parent_id TEXT",                           # the study this one was duplicated from
            "inherited_hashes_json TEXT")              # rules tried in its ancestors that have no exploration row
+USER_COLUMNS = ("wallet TEXT",                         # the person's Solana wallet (Privy's embedded one)
+                "funded_at INTEGER")                   # when the server sent it devnet SOL; once per account
+ADDED = [("studies", c) for c in COLUMNS] + [("users", c) for c in USER_COLUMNS]
 
 class LimitReached(Exception):
     """More than 30 explorations of one study in one hour."""
@@ -105,6 +108,10 @@ class _Cursor:
     @property
     def lastrowid(self):
         return self.cur.fetchone()["id"] if self.cur.description else None
+
+    @property
+    def rowcount(self):
+        return self.cur.rowcount
 
     def fetchone(self):
         return self.cur.fetchone()
@@ -149,8 +156,8 @@ def connect(path: Path | str):
     if os.environ.get("DATABASE_URL") and str(path) != ":memory:":
         db = _Postgres(os.environ["DATABASE_URL"])
         db.executescript(SCHEMA)
-        for column in COLUMNS:
-            db.execute(f"ALTER TABLE studies ADD COLUMN IF NOT EXISTS {column}")
+        for table, column in ADDED:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column}")
         return db
     if str(path) == ":memory:":         # a private database: one connection is the only way to share it
         db = sqlite3.connect(path, check_same_thread=False)
@@ -159,9 +166,9 @@ def connect(path: Path | str):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         db = _PerThread(path)
     db.executescript(SCHEMA)
-    for column in COLUMNS:
+    for table, column in ADDED:
         try:
-            db.execute(f"ALTER TABLE studies ADD COLUMN {column}")
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
         except sqlite3.OperationalError:                       # the column is already there
             pass
     db.commit()
@@ -337,15 +344,17 @@ def study_by_signature(db, signature: str) -> dict | None:
 
 # --- accounts: a social login links the browser's access key to a person -------------------------
 
-def upsert_user(db, provider: str, subject: str, email: str | None, name: str | None, avatar: str | None, now=None) -> str:
+def upsert_user(db, provider: str, subject: str, email: str | None, name: str | None, avatar: str | None, now=None,
+                wallet: str | None = None) -> str:
     row = db.execute("SELECT id FROM users WHERE provider = ? AND subject = ?", (provider, subject)).fetchone()
-    if row:
-        db.execute("UPDATE users SET email = ?, name = ?, avatar = ? WHERE id = ?", (email, name, avatar, row["id"]))
+    if row:                                             # a sign-in before the wallet exists keeps the one on record
+        db.execute("UPDATE users SET email = ?, name = ?, avatar = ?, wallet = COALESCE(?, wallet) WHERE id = ?",
+                   (email, name, avatar, wallet, row["id"]))
         db.commit()
         return row["id"]
     uid = uuid.uuid4().hex[:16]
-    db.execute("INSERT INTO users (id, provider, subject, email, name, avatar, created_at) VALUES (?,?,?,?,?,?,?)",
-               (uid, provider, subject, email, name, avatar, _now(now)))
+    db.execute("INSERT INTO users (id, provider, subject, email, name, avatar, wallet, created_at) VALUES (?,?,?,?,?,?,?,?)",
+               (uid, provider, subject, email, name, avatar, wallet, _now(now)))
     db.commit()
     return uid
 
@@ -364,6 +373,19 @@ def unlink_key(db, key_hash: str) -> None:
 
 
 def user_of_key(db, key_hash: str) -> dict | None:
-    row = db.execute("""SELECT u.id, u.provider, u.email, u.name, u.avatar FROM key_links k JOIN users u ON u.id = k.user_id
+    row = db.execute("""SELECT u.id, u.provider, u.email, u.name, u.avatar, u.wallet, u.funded_at FROM key_links k JOIN users u ON u.id = k.user_id
                         WHERE k.key_hash = ?""", (key_hash,)).fetchone()
     return dict(row) if row else None
+
+
+def claim_funding(db, user_id: str, now=None) -> bool:
+    """Mark the account as funded. True only for the one caller that gets to send the SOL."""
+    cur = db.execute("UPDATE users SET funded_at = ? WHERE id = ? AND funded_at IS NULL AND wallet IS NOT NULL", (_now(now), user_id))
+    db.commit()
+    return cur.rowcount == 1
+
+
+def release_funding(db, user_id: str) -> None:
+    """The transfer failed: the account may ask again."""
+    db.execute("UPDATE users SET funded_at = NULL WHERE id = ?", (user_id,))
+    db.commit()

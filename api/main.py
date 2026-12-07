@@ -198,7 +198,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                 "dead_pools": int(p.dead_at_end().sum()), "candles": int(len(snap.candles)),
                 "dexes": DEXES, "indicators": INDICATORS, "timeframes": list(TIMEFRAMES),
                 "engine": engine_id, "cluster": chain.cluster, "server_wallet": chain.server_address(),
-                "translator": llm is not None, "voice": voice.available()}
+                "translator": llm is not None, "voice": voice.available(), "privy_app_id": auth.app_id()}
 
     # --- studies and their thread ---------------------------------------------------------------
 

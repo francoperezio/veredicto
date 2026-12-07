@@ -8,7 +8,7 @@ class FakeChain:
     cluster = "devnet"
 
     def __init__(self):
-        self.txs, self.sent = {}, 0
+        self.txs, self.sent, self.transfers = {}, 0, []
 
     def get_memo(self, signature):
         return self.txs.get(signature)
@@ -23,6 +23,10 @@ class FakeChain:
         self.sent += 1
         self.put(f"server-sig-{self.sent}", text, SERVER_WALLET)
         return f"server-sig-{self.sent}"
+
+    def send_sol(self, to, lamports):
+        self.transfers.append((to, lamports))
+        return f"transfer-sig-{len(self.transfers)}"
 
     def explorer_url(self, signature):
         return f"https://explorer.solana.com/tx/{signature}?cluster=devnet"
