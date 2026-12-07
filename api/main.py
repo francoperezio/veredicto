@@ -9,13 +9,13 @@ import os
 import time
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 import mcp_server
-from api import voice
+from api import auth, voice
 from api.solana import Chain, LocalChain
 from engine import commit as commitment
 from engine import report as full_report
@@ -89,10 +89,16 @@ class ArchiveIn(BaseModel):
     archived: bool = True
 
 
-def owner_of(x_veredicto_key: str = Header("")) -> str:
-    """The caller's identity: a hash of the access key they send, '' without one. The key itself is never stored."""
+def key_hash_of(x_veredicto_key: str = Header("")) -> str:
+    """A hash of the access key the caller sends, '' without one. The key itself is never stored."""
     key = x_veredicto_key.strip()
     return hashlib.sha256(key.encode()).hexdigest()[:32] if key else ""
+
+
+def owner_of(request: Request, key_hash: str = Depends(key_hash_of)) -> str:
+    """The caller's identity: their account when this key is signed in, else the key's hash."""
+    u = store.user_of_key(request.app.state.db, key_hash) if key_hash else None
+    return f"user:{u['id']}" if u else key_hash
 
 
 def rule_errors(e: ValidationError) -> list[dict]:
@@ -125,8 +131,10 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             yield
 
     app = FastAPI(title="Veredicto", lifespan=lifespan)
+    app.state.db, app.state.chain, app.state.snapshot = db, chain, snap
     mcp = mcp_server.build(app)
     app.router.routes.extend(mcp_server.http_routes(mcp))
+    app.include_router(auth.router(key_hash_of))
 
     def panel(bar_seconds: int) -> Panel:
         if bar_seconds not in panels:
@@ -550,7 +558,6 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                 raise HTTPException(404)
             return FileResponse(dist / "index.html")
 
-    app.state.db, app.state.chain, app.state.snapshot = db, chain, snap
     return app
 
 

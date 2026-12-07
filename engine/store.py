@@ -47,6 +47,19 @@ CREATE TABLE IF NOT EXISTS reports (
   report_json TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,                     -- google | github
+  subject TEXT NOT NULL,                      -- the provider's id for the person
+  email TEXT, name TEXT, avatar TEXT,
+  created_at INTEGER NOT NULL,
+  UNIQUE (provider, subject)
+);
+CREATE TABLE IF NOT EXISTS key_links (       -- access keys signed in to an account (one per browser)
+  key_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL
+);
 """
 
 
@@ -320,3 +333,37 @@ def final_report(db, sid: str, commit_sha256: str, compute, now=None) -> dict:
 def study_by_signature(db, signature: str) -> dict | None:
     row = db.execute("SELECT id FROM studies WHERE signature = ?", (signature,)).fetchone()
     return get_study(db, row[0]) if row else None
+
+
+# --- accounts: a social login links the browser's access key to a person -------------------------
+
+def upsert_user(db, provider: str, subject: str, email: str | None, name: str | None, avatar: str | None, now=None) -> str:
+    row = db.execute("SELECT id FROM users WHERE provider = ? AND subject = ?", (provider, subject)).fetchone()
+    if row:
+        db.execute("UPDATE users SET email = ?, name = ?, avatar = ? WHERE id = ?", (email, name, avatar, row["id"]))
+        db.commit()
+        return row["id"]
+    uid = uuid.uuid4().hex[:16]
+    db.execute("INSERT INTO users (id, provider, subject, email, name, avatar, created_at) VALUES (?,?,?,?,?,?,?)",
+               (uid, provider, subject, email, name, avatar, _now(now)))
+    db.commit()
+    return uid
+
+
+def link_key(db, key_hash: str, user_id: str, now=None) -> None:
+    """Sign this key in to the account; the studies it made while anonymous move to the account."""
+    db.execute("DELETE FROM key_links WHERE key_hash = ?", (key_hash,))
+    db.execute("INSERT INTO key_links (key_hash, user_id, created_at) VALUES (?,?,?)", (key_hash, user_id, _now(now)))
+    db.execute("UPDATE studies SET owner_key = ? WHERE owner_key = ?", (f"user:{user_id}", key_hash))
+    db.commit()
+
+
+def unlink_key(db, key_hash: str) -> None:
+    db.execute("DELETE FROM key_links WHERE key_hash = ?", (key_hash,))
+    db.commit()
+
+
+def user_of_key(db, key_hash: str) -> dict | None:
+    row = db.execute("""SELECT u.id, u.provider, u.email, u.name, u.avatar FROM key_links k JOIN users u ON u.id = k.user_id
+                        WHERE k.key_hash = ?""", (key_hash,)).fetchone()
+    return dict(row) if row else None

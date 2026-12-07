@@ -9,11 +9,11 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 
 type Props = {
   tab: SettingsTab; onTab: (t: SettingsTab) => void; status: DataStatus;
-  accessKey: string; onKey: (k: string) => void;
+  accessKey: string; signedIn?: string | null; onKey: (k: string) => void;
   archived: StudyRow[]; onOpen: (id: string) => void; onUnarchive: (id: string) => void;
 };
 
-export function Settings({ tab, onTab, status, accessKey, onKey, archived, onOpen, onUnarchive }: Props) {
+export function Settings({ tab, onTab, status, accessKey, signedIn, onKey, archived, onOpen, onUnarchive }: Props) {
   return (
     <div className="page settings">
       <Topbar crumbs={[{ label: "Veredicto", href: "/" }, { label: "Settings" }]} />
@@ -42,6 +42,7 @@ export function Settings({ tab, onTab, status, accessKey, onKey, archived, onOpe
         {tab === "key" && (
           <section>
             <p className="lede">Your strategies are listed under this key. Use the same key in another browser, or in an MCP client as the header <code>X-Veredicto-Key</code>, to see them there.</p>
+            {signedIn && <p className="hint">This key is signed in as {signedIn}: in an MCP client it sees every strategy of the account.</p>}
             <form className="keyform" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("key") as string; if (v.trim()) onKey(v.trim()); }}>
               <input id="access-key" name="key" className="mono" defaultValue={accessKey} key={accessKey} aria-label="Access key" autoComplete="off" spellCheck={false} />
               <button>Use this key</button>

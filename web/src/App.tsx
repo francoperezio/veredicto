@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Arrow } from "./ui";
-import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, Verification, accessKey, api } from "./api";
+import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
 import { ReportView } from "./Report";
 import { useDictation } from "./voice";
@@ -49,6 +49,10 @@ function Workspace() {
   const [error, setError] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [key, setKey] = useState(accessKey.get);
+  const [user, setUser] = useState<User | null>(null);
+  const [providers, setProviders] = useState<string[]>([]);
+  useEffect(() => { api.me().then(setUser).catch(() => {}); }, [key]);
+  useEffect(() => { api.providers().then(setProviders).catch(() => {}); }, []);
 
   const loadRows = useCallback(async () => {
     const [active, all] = await Promise.all([api.studies(), api.studies(true)]);
@@ -97,13 +101,25 @@ function Workspace() {
           ))}
           {rows.length === 0 && <p className="hint side-empty">No strategies yet. Press + and say one.</p>}
         </nav>
+        {user ? (
+          <div className="account">
+            {user.avatar ? <img src={user.avatar} alt="" width={36} height={36} /> : <span className="gear">{(user.name ?? "?")[0]}</span>}
+            <span className="lines"><strong>{user.name ?? user.email}</strong><small>Studies saved to your account</small></span>
+            <button className="link" onClick={() => api.signOut()}>Sign out</button>
+          </div>
+        ) : providers.length > 0 && (
+          <div className="account signin">
+            <small>Sign in to keep your strategies on every device.</small>
+            {providers.map((p) => <button key={p} onClick={() => api.signIn(p)}>Continue with {p === "github" ? "GitHub" : "Google"}</button>)}
+          </div>
+        )}
         <a id="open-settings" href="/settings/analogies" className={page === "settings" ? "study side-foot current" : "study side-foot"} onClick={(e) => { e.preventDefault(); openSettings(tab); }}>
           <span className="gear"><Gear /></span><span className="lines"><strong>Settings</strong><small>Analogies, data, access key</small></span>
         </a>
       </aside>
       <main key={page === "settings" ? `settings-${tab}` : study?.id ?? "home"}>
         {page === "settings"
-          ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} onKey={(k) => { accessKey.set(k); setKey(k); }}
+          ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} signedIn={user?.name ?? user?.email ?? null} onKey={(k) => { accessKey.set(k); setKey(k); }}
               archived={archivedRows} onOpen={(id) => open(id)} onUnarchive={async (id) => { await api.archive(id, false); await loadRows(); }} />
           : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} first={opening} onFirst={() => setOpening(null)} />
           : <Welcome status={status} onNew={newStudy} />}

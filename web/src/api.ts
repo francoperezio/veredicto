@@ -73,7 +73,13 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export type User = { name: string | null; email: string | null; avatar: string | null; provider: "google" | "github" };
+
 export const api = {
+  me: () => call<{ user: User | null }>("GET", "/me").then((r) => r.user),
+  providers: () => call<{ providers: string[] }>("GET", "/auth/providers").then((r) => r.providers),
+  signIn: async (provider: string) => { location.href = (await call<{ url: string }>("POST", `/auth/${provider}/start`)).url; },
+  signOut: async () => { await call("POST", "/auth/logout"); localStorage.removeItem("veredicto:key"); location.assign("/app"); },
   status: () => call<DataStatus>("GET", "/data/status"),
   studies: (archived = false) => call<{ studies: StudyRow[] }>("GET", `/studies${archived ? "?archived=true" : ""}`).then((r) => r.studies),
   duplicate: (id: string) => call<Study>("POST", `/studies/${id}/duplicate`),
