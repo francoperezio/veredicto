@@ -93,6 +93,7 @@ export const api = {
   studies: (archived = false) => call<{ studies: StudyRow[] }>("GET", `/studies${archived ? "?archived=true" : ""}`).then((r) => r.studies),
   duplicate: (id: string) => call<Study>("POST", `/studies/${id}/duplicate`),
   archive: (id: string, archived: boolean) => call<Study>("POST", `/studies/${id}/archive`, { archived }),
+  rename: (id: string, title: string) => call<Study>("POST", `/studies/${id}/title`, { title }),
   newStudy: (title: string) => call<Study>("POST", "/studies", { title }),
   study: (id: string) => call<Study>("GET", `/studies/${id}`),
   sendText: (id: string, text: string, rule?: Rule) => call<Study>("POST", `/studies/${id}/messages`, { kind: "text", text, rule }),

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 import mcp_server
-from api import auth, runs, voice
+from api import auth, landing, runs, voice
 from api.solana import Chain, LocalChain
 from engine import commit as commitment
 from engine import report as full_report
@@ -237,6 +237,14 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         store.set_archived(db, own(sid, owner)["id"], body.archived)
         return study_view(sid)
 
+    @app.post("/api/studies/{sid}/title")
+    def rename(sid: str, body: StudyIn, owner: str = Depends(owner_of)):
+        title = body.title.strip()[:120]
+        if not title:
+            raise HTTPException(422, "A name cannot be empty")
+        store.set_title(db, own(sid, owner)["id"], title)
+        return study_view(sid)
+
     @app.get("/api/studies/{sid}")
     def study(sid: str):
         return study_view(sid)
@@ -308,6 +316,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             raise HTTPException(502, f"the transcription service failed: {e}")
 
     app.include_router(runs.router(db, snap, costs, feed, clock, own, owner_of))
+    app.include_router(landing.router(db, llm, snap, costs, panel, names, engine_id, time.time))
 
     # --- rules --------------------------------------------------------------------------------
 

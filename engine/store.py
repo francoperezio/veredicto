@@ -9,6 +9,8 @@ import uuid
 from pathlib import Path
 
 EXPLORATIONS_PER_HOUR = 30
+LANDING_PER_HOUR = 8        # rules one visitor can try from the landing page in an hour
+LANDING_PER_DAY = 400       # and all visitors together in a day: the ceiling on what the landing spends on the model
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS studies (
@@ -78,6 +80,16 @@ CREATE TABLE IF NOT EXISTS runs (            -- paper runs: a copy of the rule f
   last_bar_ts INTEGER,
   last_tick_at INTEGER,
   detail_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS landing_tries (   -- rules typed on the landing page: one row per call that reached the model
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  who TEXT NOT NULL,                          -- hash of the caller's address
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS landing_cache (   -- the answer to each text, so the same sentence is paid for once
+  key TEXT PRIMARY KEY,
+  result_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
 );
 """
 
@@ -218,6 +230,11 @@ def duplicate(db, sid: str, owner: str = "", now=None) -> str:
                (new, sid))
     db.commit()
     return new
+
+
+def set_title(db, sid: str, title: str) -> None:
+    db.execute("UPDATE studies SET title = ? WHERE id = ?", (title, sid))
+    db.commit()
 
 
 def set_archived(db, sid: str, archived: bool) -> None:
@@ -457,4 +474,28 @@ def claim_funding(db, user_id: str, now=None) -> bool:
 def release_funding(db, user_id: str) -> None:
     """The transfer failed: the account may ask again."""
     db.execute("UPDATE users SET funded_at = NULL WHERE id = ?", (user_id,))
+    db.commit()
+
+
+def landing_cached(db, key: str) -> dict | None:
+    row = db.execute("SELECT result_json FROM landing_cache WHERE key = ?", (key,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def landing_remember(db, key: str, result: dict, now=None) -> None:
+    db.execute("INSERT INTO landing_cache (key, result_json, created_at) VALUES (?,?,?) ON CONFLICT (key) DO NOTHING",
+               (key, json.dumps(result), _now(now)))
+    db.commit()
+
+
+def record_landing_try(db, who: str, now=None) -> None:
+    """Count one landing try. Raises LimitReached, without counting, past the visitor's hour or the day's total."""
+    now = _now(now)
+    mine = db.execute("SELECT COUNT(*) FROM landing_tries WHERE who = ? AND created_at > ?", (who, now - 3600)).fetchone()[0]
+    if mine >= LANDING_PER_HOUR:
+        raise LimitReached(f"limit of {LANDING_PER_HOUR} rules per hour from this page reached: open the app to keep going")
+    today = db.execute("SELECT COUNT(*) FROM landing_tries WHERE created_at > ?", (now - 86400,)).fetchone()[0]
+    if today >= LANDING_PER_DAY:
+        raise LimitReached("this page has tried all the rules it can today: open the app to test yours")
+    db.execute("INSERT INTO landing_tries (who, created_at) VALUES (?,?)", (who, now))
     db.commit()

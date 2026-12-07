@@ -16,7 +16,7 @@ const Account = lazy(() => import("./account/Privy"));
 
 const EXAMPLES = [
   "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours.",
-  "Compra pools de menos de una semana cuando el precio cae 15% en 4 horas. Vende a +10% o -10%.",
+  "Buy pools less than a week old when the price drops 15% in 4 hours. Sell at +10% or -10%.",
   "Buy when the price is above its 24-hour average and volume doubled. Exit after 12 hours.",
 ];
 const EXAMPLE_TEXT = "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours. USD 200 per trade, up to 5 positions.";
@@ -27,9 +27,9 @@ function exampleRule(status: DataStatus): Rule {
     entry: { logic: "all", conditions: [{ indicator: "volume_ratio", window: 24, operator: ">", value: 3 }, { indicator: "return", window: 4, operator: ">", value: 0.05 }] } };
 }
 
-export function App() {
+export function App({ first }: { first?: string }) {
   const m = location.pathname.match(/^\/verify\/(.+)$/);
-  return m ? <VerifyPage signature={m[1]} /> : <Workspace />;
+  return m ? <VerifyPage signature={m[1]} /> : <Workspace first={first} />;
 }
 
 function initialPage(): { page: "thread" | "settings"; tab: SettingsTab } {
@@ -43,7 +43,7 @@ function initialPage(): { page: "thread" | "settings"; tab: SettingsTab } {
 const Plus = () => <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>;
 const Gear = () => <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.6" fill="none" /><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 
-function Workspace() {
+function Workspace({ first }: { first?: string }) {
   const start = initialPage();
   const [page, setPage] = useState(start.page);
   const [tab, setTab] = useState<SettingsTab>(start.tab);
@@ -78,7 +78,9 @@ function Workspace() {
   useEffect(() => {
     (async () => {
       try {
-        setStatus(await api.status());
+        const st = await api.status();
+        setStatus(st);
+        if (first && st.translator) return void newStudy(first);     // a rule typed on the landing opens as a chat
         const id = location.pathname.match(/^\/s\/(\w+)/)?.[1];
         if (id) setStudy(await api.study(id));
       } catch (e) { setError((e as Error).message); }
@@ -206,6 +208,12 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   const blank = useRef(false);              // the editor holds blank fields: words still describe a rule from scratch
   const [explained, setExplained] = useState<{ text: string; source: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const [title, setTitle] = useState<string | null>(null);   // the name while it is being retyped
+  const rename = async () => {
+    const t = title?.trim();
+    if (t && t !== study.title) { try { await api.rename(study.id, t); } catch (e) { setNotice((e as Error).message); } await refresh(); }
+    setTitle(null);   // after the reload, so the old name never flashes back
+  };
   const last = study.messages[study.messages.length - 1];
 
   // A proposal from the translator opens in the editor: it becomes the rule only when confirmed there.
@@ -225,6 +233,10 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   };
 
   const lastRule = [...study.messages].reverse().find((x) => x.kind === "rule");
+  // The chat is a record: every card keeps its buttons. Only the newest rule or run of a draft has live ones.
+  const anchor = [...study.messages].reverse().find((x) => x.kind === "rule" || x.kind === "exploration");
+  const live = (msg: Message) => draft && msg.id === anchor?.id && !showEditor;
+  const freezeButton = (live: boolean) => <button id={live ? "freeze" : undefined} className={live ? "primary" : undefined} disabled={!live || !!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button>;
   const draft = study.status === "draft";
   const showEditor = draft && (editing !== null || !study.rule);
 
@@ -268,7 +280,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           <h3>A few things to pin down</h3>
           {msg.content.questions.map((q: { question: string; options: string[] }, i: number) => (
             <div key={i}><p>{q.question}</p>
-              <div className="actions">{q.options.map((o) => <button key={o} type="button" disabled={!draft} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</button>)}</div>
+              <div className="actions">{q.options.map((o) => <button key={o} type="button" disabled={!draft || msg.id !== last?.id} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</button>)}</div>
             </div>
           ))}
           <p className="hint">Picking an option adds it to the text box. Send it when it says what you mean.</p>
@@ -277,20 +289,27 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       case "rule": return (
         <RuleCardView card={msg.content}>
           {draft && msg.id === lastRule?.id && !showEditor && (
+            <button id="edit-rule" className="corner" aria-label="Edit the rule" title="Edit the rule" disabled={!!busy} onClick={() => setEditing(study.rule)}>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16l-4 1zM12 5l3 3" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          )}
+          {(
             <div className="actions">
-              <button id="explore" className="primary" disabled={!!busy} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</button>
-              <button id="edit-rule" disabled={!!busy} onClick={() => setEditing(study.rule)}>Edit fields</button>
-              <button id="freeze" disabled={!!busy} onClick={() => setChoosing(true)}>Freeze and request verdict</button>
+              <button id={live(msg) ? "explore" : undefined} className="primary" disabled={!live(msg) || !!busy || choosing} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</button>
+              {live(msg) ? <button id="freeze" disabled={!!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button> : freezeButton(false)}
             </div>
           )}
         </RuleCardView>
       );
-      case "exploration": return <ExplorationView e={msg.content} />;
+      case "exploration": return <>
+        <ExplorationView e={msg.content} />
+        <div className="actions">{freezeButton(live(msg))}</div>
+      </>;
       case "freeze": return (
         <FreezeCardView card={msg.content}>
-          {study.status === "frozen" && (
+          {(
             <div className="actions">
-              <button id="sign" className="primary" disabled={!!busy} onClick={() => signAndRun(msg.content)}>
+              <button id={study.status === "frozen" ? "sign" : undefined} className="primary" disabled={study.status !== "frozen" || !!busy} onClick={() => signAndRun(msg.content)}>
                 {msg.content.cluster === "offline" ? "Run the verdict (offline demo)" : msg.content.signed_by_server ? "Sign with the server wallet and run the verdict" : "Sign in your wallet and run the verdict"}
               </button>
             </div>
@@ -327,7 +346,16 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
         </Start>
       )}
       {!empty && <header className="thread-head">
-        <span className="chip"><Avatar id={study.id} size={22} /><strong>{study.title}</strong></span>
+        {title === null
+          ? <button type="button" className="chip" id="rename" title="Rename" onClick={() => setTitle(study.title)}><Avatar id={study.id} size={22} /><strong>{study.title}</strong></button>
+          : <form className="chip renaming" onSubmit={(e) => { e.preventDefault(); rename(); }}>
+              <Avatar id={study.id} size={22} />
+              <input id="rename-input" aria-label="Strategy name" value={title} maxLength={120} autoFocus onFocus={(e) => e.target.select()}
+                onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setTitle(null); }} />
+              <button id="rename-save" className="check" aria-label="Save name" title="Save name">
+                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
+            </form>}
         {study.messages.length > 0 && <span className="tools">
           <Runs study={study} status={status} verdict={report?.verdict} />
           <button id="duplicate" className="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, DataStatus, FieldError, Rule, RuleCard, api } from "./api";
 import { ScopeLine } from "./cards";
-import { SellViz, SizeViz } from "./RuleViz";
+import { ConditionViz, SellViz, SizeViz } from "./RuleViz";
 import meteora from "./dex/meteora.svg";
 import orca from "./dex/orca.png";
 import pump from "./dex/pump.png";
@@ -18,7 +18,7 @@ const FIELDS: Record<string, string> = {
   timeframe: "Bar size", "universe.dexes": "Pools from", "universe.period": "Period", "universe.min_volume_24h_usd": "Min 24h volume, USD",
   "universe.min_pool_age_hours": "Min pool age, hours", "universe.max_pool_age_hours": "Max pool age, hours", "entry.logic": "Buy when",
   "exit.max_bars": "Sell after bars", "exit.stop_loss_pct": "Stop loss, %", "exit.take_profit_pct": "Take profit, %", "exit.trailing_stop_pct": "Trailing stop, %",
-  "sizing.notional_usd": "USD per trade", "sizing.max_open_positions": "Max open positions", "sizing.max_pct_bar_volume": "Max % of bar volume", "sizing.cooldown_bars": "Cooldown, bars",
+  "sizing.notional_usd": "USD per trade", "sizing.max_open_positions": "Max open positions", "sizing.max_pct_bar_volume": "Max % of bar volume", "sizing.cooldown_bars": "Wait after a sell, bars",
 };
 const fieldLabel = (f: string) => FIELDS[f] ?? f.replace(/^entry\.conditions\.(\d+)\.(\w+)$/, (_, i, k) => `Condition ${Number(i) + 1}, ${k}`);
 const JUMP: Record<string, string> = { "universe.dexes": "f-dexes", "universe.period": "f-from" };   // assumptions edited in the control above
@@ -28,6 +28,9 @@ const TIPS = {
   minvol: "A pool counts at a bar only if it traded at least this much, in USD, over the 24 hours before it. Thinner pools are skipped at that bar.",
   minage: "A pool counts only once it has existed this many hours. 24 skips a pool's first day.",
   dexes: "Venues whose pools the rule looks at. Dead pools are always included.",
+  trailing: "A stop that follows the price up. It sits this many percent under the highest price the trade has reached, and it never moves down. When the price falls that far from its peak, the trade closes. With 10, a trade that rose 30% closes if it falls back to about +17%.",
+  maxpct: "A buy takes at most this share of what the pool traded in that bar. On a thin bar the buy shrinks to fit.",
+  cooldown: "After the rule sells a pool, it skips that same pool for this many bars, even if the buy conditions hold again. It keeps the rule from jumping back into a pool it just left. 0 allows a new buy on the next bar.",
 };
 
 const getAt = (o: any, path: string): unknown => path.split(".").reduce((n, k) => n?.[k], o);
@@ -143,7 +146,7 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
       ) : (
         <>
           <label className="field wide"><span>Name</span><input id="f-name" value={rule.name} onChange={(e) => set({ name: e.target.value })} />{err("name") && <small role="alert">{err("name")}</small>}</label>
-          <div className="rows">
+          <div className="rows two">
             <label className={err("timeframe") ? "field invalid" : "field"}><span>Bar size</span>
               <select id="f-timeframe" value={rule.timeframe} onChange={(e) => set({ timeframe: e.target.value })}>
                 {status.timeframes.map((t) => <option key={t}>{t}</option>)}
@@ -151,7 +154,6 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
             </label>
             <label className="field"><span>From</span><input id="f-from" type="date" value={rule.universe.period.from} onChange={(e) => set({ universe: { ...rule.universe, period: { ...rule.universe.period, from: e.target.value } } })} /></label>
             <label className="field"><span>To</span><input id="f-to" type="date" value={rule.universe.period.to} onChange={(e) => set({ universe: { ...rule.universe, period: { ...rule.universe.period, to: e.target.value } } })} /></label>
-            {err("universe.period") && <p className="error" role="alert">{err("universe.period")}</p>}
             <Num id="f-minvol" label="Min 24h volume, USD" tip={TIPS.minvol} value={rule.universe.min_volume_24h_usd} error={err("universe.min_volume_24h_usd")} onChange={(v) => set({ universe: { ...rule.universe, min_volume_24h_usd: v ?? 0 } })} />
             <Num id="f-minage" label="Min pool age, hours" tip={TIPS.minage} value={rule.universe.min_pool_age_hours} error={err("universe.min_pool_age_hours")} onChange={(v) => set({ universe: { ...rule.universe, min_pool_age_hours: v ?? 0 } })} />
             <div className={err("universe.dexes") ? "field invalid" : "field"}>
@@ -172,6 +174,7 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
               {err("universe.dexes") && <small role="alert">{err("universe.dexes")}</small>}
             </div>
           </div>
+          {err("universe.period") && <p className="error" role="alert">{err("universe.period")}</p>}
 
           <fieldset>
             <legend>Buy when</legend>
@@ -189,8 +192,10 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
                   <span className="hint">{hint(c.indicator, c.value)}</span>
                   {rule.entry.conditions.length > 1 && <button type="button" className="ghost x" aria-label="Remove condition" title="Remove condition" onClick={() => set({ entry: { ...rule.entry, conditions: rule.entry.conditions.filter((_, k) => k !== i) } })}>×</button>}
                 </div>
+                <ConditionViz c={c} />
               </div>
             ))}
+            <p className="hint">Each picture is an invented pool. On the scale, the blue stretch is where the condition holds.</p>
             {err("entry") && <p className="error" role="alert">{err("entry")}</p>}
             <button type="button" className="ghost" onClick={() => set({ entry: { ...rule.entry, conditions: [...rule.entry.conditions, { indicator: "return", window: 4, operator: ">", value: 0.05 }] } })}>Add condition</button>
           </fieldset>
@@ -198,11 +203,11 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
           <fieldset>
             <legend>Sell</legend>
             <SellViz exit={rule.exit} />
-            <div className="rows">
+            <div className="rows two by2">
               <Num id="f-maxbars" label="After bars" value={rule.exit.max_bars} error={err("exit.max_bars")} onChange={(v) => set({ exit: { ...rule.exit, max_bars: v ?? 0 } })} />
               <Num id="f-stop" label="Stop loss, %" optional value={rule.exit.stop_loss_pct} error={err("exit.stop_loss_pct")} onChange={(v) => set({ exit: { ...rule.exit, stop_loss_pct: v } })} />
               <Num id="f-take" label="Take profit, %" optional value={rule.exit.take_profit_pct} error={err("exit.take_profit_pct")} onChange={(v) => set({ exit: { ...rule.exit, take_profit_pct: v } })} />
-              <Num id="f-trail" label="Trailing stop, %" optional value={rule.exit.trailing_stop_pct} error={err("exit.trailing_stop_pct")} onChange={(v) => set({ exit: { ...rule.exit, trailing_stop_pct: v } })} />
+              <Num id="f-trail" label="Trailing stop, %" optional tip={TIPS.trailing} value={rule.exit.trailing_stop_pct} error={err("exit.trailing_stop_pct")} onChange={(v) => set({ exit: { ...rule.exit, trailing_stop_pct: v } })} />
             </div>
           </fieldset>
 
@@ -212,8 +217,8 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
             <div className="rows">
               <Num id="f-notional" label="USD per trade" value={rule.sizing.notional_usd} error={err("sizing.notional_usd")} onChange={(v) => set({ sizing: { ...rule.sizing, notional_usd: v ?? 0 } })} />
               <Num id="f-maxpos" label="Max open positions" value={rule.sizing.max_open_positions} error={err("sizing.max_open_positions")} onChange={(v) => set({ sizing: { ...rule.sizing, max_open_positions: v ?? 0 } })} />
-              <Num id="f-maxpct" label="Max % of bar volume" value={rule.sizing.max_pct_bar_volume} error={err("sizing.max_pct_bar_volume")} onChange={(v) => set({ sizing: { ...rule.sizing, max_pct_bar_volume: v ?? 0 } })} />
-              <Num id="f-cooldown" label="Cooldown, bars" value={rule.sizing.cooldown_bars} error={err("sizing.cooldown_bars")} onChange={(v) => set({ sizing: { ...rule.sizing, cooldown_bars: v ?? 0 } })} />
+              <Num id="f-maxpct" label="Max % of bar volume" tip={TIPS.maxpct} value={rule.sizing.max_pct_bar_volume} error={err("sizing.max_pct_bar_volume")} onChange={(v) => set({ sizing: { ...rule.sizing, max_pct_bar_volume: v ?? 0 } })} />
+              <Num id="f-cooldown" label="Wait after a sell, bars" tip={TIPS.cooldown} value={rule.sizing.cooldown_bars} error={err("sizing.cooldown_bars")} onChange={(v) => set({ sizing: { ...rule.sizing, cooldown_bars: v ?? 0 } })} />
             </div>
           </fieldset>
         </>

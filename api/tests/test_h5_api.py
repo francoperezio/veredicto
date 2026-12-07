@@ -164,3 +164,13 @@ def test_h5_6_study_list_preview(client, example):
     assert row()["preview"].startswith(client.get(f"/api/studies/{sid}").json()["messages"][-1]["content"]["plain_text"][:20])
     client.post("/api/rules/explore", json={"study_id": sid})
     assert row()["preview"].startswith("Tested on development: ")
+
+
+def test_h5_study_rename_keeps_the_new_title_and_is_owner_only(client):
+    mine, other = {"X-Veredicto-Key": "mine"}, {"X-Veredicto-Key": "other"}
+    sid = client.post("/api/studies", json={"title": "New study"}, headers=mine).json()["id"]
+    assert client.post(f"/api/studies/{sid}/title", json={"title": "  Dip buyer  "}, headers=mine).json()["title"] == "Dip buyer"
+    assert client.get("/api/studies", headers=mine).json()["studies"][0]["title"] == "Dip buyer"
+    assert client.post(f"/api/studies/{sid}/title", json={"title": "   "}, headers=mine).status_code == 422
+    assert client.post(f"/api/studies/{sid}/title", json={"title": "Stolen"}, headers=other).status_code >= 400
+    assert client.get(f"/api/studies/{sid}", headers=mine).json()["title"] == "Dip buyer"
