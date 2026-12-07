@@ -55,7 +55,7 @@ function Workspace() {
     setRows(active); setArchivedRows(all.filter((r) => r.archived));
   }, []);
   const open = useCallback(async (id: string | null) => {
-    history.pushState(null, "", id ? `/s/${id}` : "/");
+    history.pushState(null, "", id ? `/s/${id}` : "/app");
     setPage("thread"); setNavOpen(false);
     setStudy(id ? await api.study(id) : null);
   }, []);
@@ -83,7 +83,7 @@ function Workspace() {
     <div className="layout">
       <aside className={navOpen ? "open" : ""}>
         <header className="side-head">
-          <a className="brand" href="/" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
+          <a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
           <button className="round chats-toggle" aria-expanded={navOpen} aria-controls="chats" onClick={() => setNavOpen(!navOpen)}>{navOpen ? "Close" : "Chats"}</button>
           <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()}><Plus /></button>
         </header>
