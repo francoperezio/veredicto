@@ -80,7 +80,7 @@ def test_h13_1_without_a_feed_there_are_no_runs(db_path, chain, example):
     sid = c.post("/api/studies", json={}).json()["id"]
     c.post(f"/api/studies/{sid}/messages", json={"kind": "rule", "rule": example})
     assert c.post(f"/api/studies/{sid}/runs", json={"duration_hours": 24}).status_code == 503
-    assert c.get(f"/api/studies/{sid}/runs").json() == {"runs": []}
+    assert c.get(f"/api/studies/{sid}/runs").json()["runs"] == []
 
 
 def test_h13_2_a_run_equals_the_simulation_of_the_same_bars(client, study, example, clock):

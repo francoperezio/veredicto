@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, DataStatus, Report, Run, RunDetail, Study, api } from "./api";
+import { ApiError, DataStatus, Report, Run, RunDetail, Study, api, serverNow } from "./api";
 import { pct, short } from "./cards";
 import { Tabs } from "./ui";
 
@@ -68,7 +68,7 @@ function Trades({ d, limit, none }: { d: RunDetail | null; limit?: number; none:
 const RuleUsed = ({ d }: { d: RunDetail | null }) => (d?.plain_text ? <details className="runs-rule"><summary>Rule this run uses</summary><p>{d.plain_text}</p></details> : null);
 
 function Current({ run, busy, onStop }: { run: Run; busy: boolean; onStop: () => void }) {
-  const d = useDetail(run), g = gain(run), now = Date.now() / 1000;
+  const d = useDetail(run), g = gain(run), now = serverNow();
   return (
     <div className="runs-current">
       <p className="runs-balance">

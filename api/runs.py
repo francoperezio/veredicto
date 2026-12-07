@@ -92,7 +92,7 @@ def router(db, snap, costs, feed, clock, own, owner_of) -> APIRouter:
                 except Exception as e:      # the feed is down: answer with the last state computed, the next tick recomputes
                     log.warning("run %s could not be caught up: %s", run["id"], type(e).__name__)
             out.append(view(run))
-        return {"runs": out}
+        return {"runs": out, "now": clock()}      # the server's clock: a replay may run ahead of the browser's
 
     @r.api_route("/api/runs/tick", methods=["GET", "POST"])
     def tick(authorization: str = Header("")):

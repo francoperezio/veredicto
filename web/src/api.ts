@@ -40,6 +40,8 @@ export type StudyRow = { id: string; title: string; status: string; updated_at: 
 export type DataStatus = { snapshot: string; from: string; to: string; pools: number; dead_pools: number; candles: number;
   dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean; runs?: { feed: "coingecko" | "replay" | null; max_pools: number } };
 // Paper runs: real prices, simulated money. All timestamps are unix seconds.
+let clockSkew = 0;   // server clock minus this browser's: an offline replay may run fast
+export const serverNow = () => Date.now() / 1000 + clockSkew;
 export type Run = { id: string; study_id: string; status: "running" | "finished" | "stopped"; feed: "coingecko" | "replay"; rule_sha256: string;
   started_at: number; ends_at: number; finished_at: number | null; capital_usd: number; balance_usd: number; pnl_usd: number; pnl_pct: number;
   trades: number; open_positions: number; pools: number; last_bar_ts: number | null; next_bar_ts: number; updated_at: number };
@@ -113,7 +115,7 @@ export const api = {
   chart: (study_id: string, id: string, query = "") => call<any>("GET", `/reports/${study_id}/charts/${id}${query}`),
   catalog: () => call<{ gallery: { id: string; title: string; look_for: string }[]; label: string }>("GET", "/charts/catalog"),
   requestChart: (study_id: string, text: string) => call<{ status: "chart" | "nearest"; chart?: any; note?: string; templates?: { id: string; title: string; look_for: string }[] }>("POST", "/charts/request", { study_id, text }),
-  runs: (study_id: string) => call<{ runs: Run[] }>("GET", `/studies/${study_id}/runs`).then((r) => r.runs),
+  runs: (study_id: string) => call<{ runs: Run[]; now: number }>("GET", `/studies/${study_id}/runs`).then((r) => { clockSkew = r.now - Date.now() / 1000; return r.runs; }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${id}`),
   startRun: (study_id: string, duration_hours: number) => call<Run>("POST", `/studies/${study_id}/runs`, { duration_hours }),
   stopRun: (id: string) => call<Run>("POST", `/runs/${id}/stop`),
