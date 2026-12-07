@@ -18,7 +18,7 @@ const price = (p: number) => `$${p.toLocaleString("en-US", { maximumSignificantD
 // ponytail: relative times are computed at render, so they are as fresh as the last poll (60 s), no ticking clock.
 // A replay faster than 1x puts the server clock ahead of this one: negative spans clamp to zero.
 const span = (seconds: number) => { const m = Math.round(Math.max(0, seconds) / 60); return m < 1 ? "under a minute" : m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
-const REASONS: Record<string, string> = { end_of_period: "closed at the end of the run", take_profit: "take profit", stop_loss: "stop loss", trailing_stop: "trailing stop", max_bars: "time limit" };
+const REASONS: Record<string, string> = { end_of_period: "closed at the end of the run", take_profit: "take profit", stop_loss: "stop loss", trailing_stop: "trailing stop", time: "time limit", forced_liquidation: "forced liquidation, the pool died" };
 const why = (t: { open: boolean; reason: string }) => (t.open ? "open, marked at the last close" : REASONS[t.reason] ?? t.reason.replace(/_/g, " "));
 const dayOf = (ts: number) => new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
