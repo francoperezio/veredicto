@@ -138,7 +138,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         async with mcp.session_manager.run():       # the MCP endpoint needs its session manager running
             yield
 
-    app = FastAPI(title="Veredicto", lifespan=lifespan)
+    app = FastAPI(title="FinDojo", lifespan=lifespan)
     app.state.db, app.state.chain, app.state.snapshot = db, chain, snap
     mcp = mcp_server.build(app)
     app.router.routes.extend(mcp_server.http_routes(mcp))
@@ -453,7 +453,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
     def chart(sid: str, chart_id: str, pool: str | None = None, by: str | None = None, format: str = "json"):
         """One chart of a stored report, as data (json), table (csv) or image (png). Never recomputes the run."""
         s = chart_spec(sid, chart_id, pool, by)
-        name = f"veredicto-{sid}-{chart_id}"
+        name = f"findojo-{sid}-{chart_id}"
         if format == "csv":
             return Response(charts.to_csv(charts.csv_rows(s)), media_type="text/csv",
                             headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
@@ -504,7 +504,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             raise HTTPException(422, str(e))
         if format == "csv":
             return Response(charts.to_csv(analogs.csv_rows(out)), media_type="text/csv",
-                            headers={"Content-Disposition": f'attachment; filename="veredicto-analogs-{pool[:8]}.csv"'})
+                            headers={"Content-Disposition": f'attachment; filename="findojo-analogs-{pool[:8]}.csv"'})
         return {**out, "label": "descriptive: what followed similar stretches in the past, not a forecast",
                 "data_attribution": full_report.ATTRIBUTION}
 
@@ -529,9 +529,9 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         if what == "trades":
             cols = list(saved["trades"][0]) if saved["trades"] else ["pool"]
             body = charts.to_csv([cols] + [[t[c] for c in cols] for t in saved["trades"]])
-            return Response(body, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="veredicto-{sid}-trades.csv"'})
+            return Response(body, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="findojo-{sid}-trades.csv"'})
         return Response(verdict.dumps(saved), media_type="application/json",
-                        headers={"Content-Disposition": f'attachment; filename="veredicto-{sid}-report.json"'})
+                        headers={"Content-Disposition": f'attachment; filename="findojo-{sid}-report.json"'})
 
     @app.post("/api/reports/{sid}/explain")
     def explain(sid: str, body: ExplainIn):

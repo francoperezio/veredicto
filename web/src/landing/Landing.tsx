@@ -66,7 +66,7 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
       <canvas ref={canvas} className="lp-canvas" aria-hidden="true" />
       <div className="lp-plain" aria-hidden="true" />
       <header className="lp-top">
-        <span className="lp-brand">Veredicto</span>
+        <span className="lp-brand">FinDojo</span>
         <OpenApp />
       </header>
 
@@ -74,7 +74,7 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
         <section className="lp-screen lp-hero">
           <p className="lp-kicker">Rule backtests for Solana DEX pools</p>
           <h1>Find out if your trading rule actually holds up.</h1>
-          <p className="lp-lead">Say a rule in your own words. Veredicto tests it on six months of real Solana pool history,
+          <p className="lp-lead">Say a rule in your own words. FinDojo tests it on six months of real Solana pool history,
             the pools that died included, and gives you a verdict anyone can check on chain.</p>
           <div className="lp-actions">
             <OpenApp big />
@@ -86,7 +86,7 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
         <section className="lp-screen" id="dead">
           <p className="lp-kicker">01 · Dead pools stay in</p>
           <h2>A normal backtest only sees the survivors.</h2>
-          <p>Leave out the {meta.dead_pools} pools that died and almost any rule looks smarter. Veredicto tests on the pools that existed at each moment, dead ones included, and reports the result both ways.</p>
+          <p>Leave out the {meta.dead_pools} pools that died and almost any rule looks smarter. FinDojo tests on the pools that existed at each moment, dead ones included, and reports the result both ways.</p>
           <p className="lp-count"><span>{inTest}</span> pools in the test</p>
         </section>
 

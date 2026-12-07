@@ -16,7 +16,7 @@ type Props = {
 export function Settings({ tab, onTab, status, accessKey, signedIn, onKey, archived, onOpen, onUnarchive }: Props) {
   return (
     <div className="page settings">
-      <Topbar crumbs={[{ label: "Veredicto", href: "/" }, { label: "Settings" }]} />
+      <Topbar crumbs={[{ label: "FinDojo", href: "/" }, { label: "Settings" }]} />
       <Tabs id="settings-tabs" label="Settings" items={SETTINGS_TABS} value={tab} onChange={onTab} />
       <div className="settings__body">
         {tab === "analogies" && <AnalogsPage />}

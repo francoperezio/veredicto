@@ -71,7 +71,7 @@ function Block({ cluster, user, onUser, onSigner }: Omit<Props, "appId">) {
       {user.avatar ? <img src={user.avatar} alt="" width={36} height={36} /> : <span className="gear">{(user.name ?? user.email ?? "?")[0].toUpperCase()}</span>}
       <span className="lines">
         <strong>{user.name ?? user.email ?? "Signed in"}</strong>
-        <small>{user.wallet ? <span className="mono" title={`Your Veredicto wallet: ${user.wallet}`}>{short(user.wallet)}</span> : "Studies saved to your account"}</small>
+        <small>{user.wallet ? <span className="mono" title={`Your FinDojo wallet: ${user.wallet}`}>{short(user.wallet)}</span> : "Studies saved to your account"}</small>
       </span>
       <button className="link" onClick={signOut}>Sign out</button>
     </div>

@@ -23,7 +23,7 @@ from engine import charts
 PNG_CHARTS = ["G1", "G2", "G3", "A1", "A2", "A3", "A4", "A5"]      # the rest is shown on the web (spec 17.4)
 TOOLS = ["translate_rule", "validate_rule", "explore_rule", "freeze_rule", "request_verdict", "make_chart",
          "query_analogs", "list_studies", "get_study", "start_run", "list_runs", "stop_run"]
-INSTRUCTIONS = """Veredicto tests a trading rule for Solana DEX pools against history and says whether it holds.
+INSTRUCTIONS = """FinDojo tests a trading rule for Solana DEX pools against history and says whether it holds.
 The walk: translate_rule (words to a candidate rule) -> validate_rule -> explore_rule (development period, as often as
 needed; every call counts) -> freeze_rule (a person signs the rule's fingerprint on Solana) -> request_verdict (the final
 period runs once). Report the numbers exactly as returned. You cannot sign for the person and you cannot get a verdict

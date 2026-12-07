@@ -92,7 +92,7 @@ function Workspace() {
     <div className="layout">
       <aside className={navOpen ? "open" : ""}>
         <header className="side-head">
-          <a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}><Avatar id="strategies1" size={26} />Strategies</a>
+          <span className="brand-row"><a className="to-landing" id="to-landing" href="/" aria-label="Back to the landing" title="Back to the landing">←</a><a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}><Avatar id="strategies1" size={26} />Strategies</a></span>
           <button className="round chats-toggle" aria-expanded={navOpen} aria-controls="chats" onClick={() => setNavOpen(!navOpen)}>{navOpen ? "Close" : "Chats"}</button>
           <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()}><Plus /></button>
         </header>
@@ -353,7 +353,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           <h2>Freeze this rule</h2>
           <p>Freezing locks the rule. Its fingerprint goes into a Solana transaction, and after that the rule runs once on the final period. You cannot edit or explore this study again.</p>
           <div className="actions">
-            {signer && <button id="freeze-account" className="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your Veredicto wallet</button>}
+            {signer && <button id="freeze-account" className="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your FinDojo wallet</button>}
             {status.cluster !== "offline" && <button id="freeze-wallet" className={signer ? "" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</button>}
             {status.server_wallet && <button id="freeze-server" className={status.cluster === "offline" ? "primary" : ""} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</button>}
             <button className="ghost" disabled={!!busy} onClick={() => setChoosing(false)}>Not yet</button>
@@ -379,7 +379,7 @@ function VerifyPage({ signature }: { signature: string }) {
   useEffect(() => { api.verify(signature).then(setV).catch((e) => setError(e.message)); }, [signature]);
   return (
     <main className="verify">
-      <a className="brand" href="/">Veredicto</a>
+      <a className="brand" href="/">FinDojo</a>
       <h1>Public verification</h1>
       {error && <p className="error" role="alert">{error}</p>}
       {!v && !error && <p>Reading the transaction…</p>}
