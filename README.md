@@ -68,7 +68,7 @@ CoinGecko's onchain (GeckoTerminal) endpoints are the raw material of every numb
 | Endpoint | Used for |
 |---|---|
 | `/onchain/pools/megafilter` | Discovering Solana pools by DEX (ten ids: Raydium, Orca, Meteora, pump.fun, PumpSwap and their variants) and creation date. Paging back in time is how dead pools get into the universe |
-| `/onchain/networks/solana/pools/{address}/ohlcv/hour` | Six months of hourly candles per pool: what the engine simulates on |
+| `/onchain/networks/solana/pools/{address}/ohlcv/hour` | Six months of hourly candles per pool: what the engine simulates on. Also the live candles of a paper run: one call per watched pool when a new bar closes |
 | `/onchain/networks/solana/pools/{address}/trades` | Real trades, to measure how far the price-impact model is from what happened |
 | `/coins/solana/market_chart/range` | Daily SOL price, for the report's beta |
 
@@ -92,7 +92,16 @@ The service speaks MCP over HTTP at `/mcp`, so an agent can translate, validate,
 3. Add the server to your MCP client. For Claude Code: `claude mcp add --transport http veredicto http://localhost:8000/mcp --header "X-Veredicto-Key: <your key>"`. Any client that takes a URL and a header works the same way.
 4. Ask: "Test this rule with Veredicto: buy when hourly volume is 3 times its average and price rose 5%, sell at +15% or -8%."
 
-Studies made by the agent appear in the web app under the same key. Tools: `translate_rule`, `validate_rule`, `explore_rule`, `freeze_rule`, `request_verdict`, `make_chart`, `query_analogs`, `list_studies`, `get_study`.
+Studies made by the agent appear in the web app under the same key. With `PRIVY_APP_ID` and `PRIVY_APP_SECRET` set, the web app offers Sign in (Privy: email, Google, GitHub or a wallet): signing in links the key of that browser to an account, so every key signed in to it, on any device or in an MCP client, sees the same studies. Each account comes with a Solana wallet that can sign the freeze; on devnet the server wallet sends it 0.002 SOL once to pay for the memo. Without those variables the app stays anonymous, key only. Tools: `translate_rule`, `validate_rule`, `explore_rule`, `freeze_rule`, `request_verdict`, `make_chart`, `query_analogs`, `list_studies`, `get_study`, `start_run`, `list_runs`, `stop_run`.
+
+## Runs
+
+A paper run follows a study's rule on prices that keep arriving: real prices, simulated money, no order is ever sent. Start one from a study (`POST /api/studies/{id}/runs` with `{"duration_hours": 24 | 72 | 168}`, or the MCP tool `start_run`); it keeps its own copy of the rule, watches the 40 most traded live pools of the rule's DEXes and ends on its own.
+
+- **Same engine.** On every tick the run is recomputed from scratch with the simulator and the cost model of the backtest, over the closed bars since it started (`engine/live.py`). Nothing incremental is stored, so a missed tick loses nothing and a repeated one changes nothing. Positions still open are marked to market, net of the cost of selling now.
+- **Background.** `GET /api/runs/tick` advances every running run and needs `Authorization: Bearer $CRON_SECRET`. `vercel.json` calls it once a day and `.github/workflows/tick.yml` every 15 minutes (repo secret `CRON_SECRET`, repo variable `VEREDICTO_URL`); reading a study's runs also catches them up.
+- **Prices.** CoinGecko pool OHLCV when `COINGECKO_API_KEY` is set: one call per pool, and only when a new bar has closed. With `SOLANA_CLUSTER=offline` the last 30 days of the snapshot are replayed as if live (`VEREDICTO_REPLAY_SPEED=3600` plays an hour per second).
+- **Limits.** Pools born after the snapshot are not watched, three running runs per access key, and a paper run is not a verdict: it says what the rule did since you pressed start.
 
 ## Run the checks
 
@@ -115,12 +124,13 @@ Each milestone of the spec has criteria, and each criterion has tests named afte
 | H8 | Cost model checked against real trades, full report with charts G1 to G7 and exports | done: the impact model overestimates real impact by 75% on 1,444 trades |
 | H9 | Gallery A1 to A11, event study, charts asked for in words | done |
 | H10 | Historical analogies against random stretches, 12 real cases | done; session with a real trader pending |
-| H11 | MCP server with nine tools, access key shared with the web, duplicate and archive | done; test with Grok Bot pending |
+| H11 | MCP server with twelve tools, access key shared with the web, duplicate and archive | done; test with Grok Bot pending |
 | H12 | Repository closed: this README, offline run on a clean machine, public deployment | done: in a new container, 15 s from `git clone` to the verdict with no keys (`docs/verification/h12-container.txt`); live at https://veredicto-gamma.vercel.app |
+| H13 | Paper runs: a rule followed on live prices with simulated money, in the background | done on replayed prices (`api/tests/test_h13_runs.py`); a run on the live CoinGecko feed still to be watched by hand |
 
 ## What it does not do
 
-It does not execute or sign trades. Liquidity is approximated by traded volume and price impact by a square-root model; candles are hourly; a pool the data source never listed is missing. One period and one data source: a rule that holds here is not a promise about the future. The report lists these limits next to its numbers.
+It does not execute or sign trades: runs are paper runs. Liquidity is approximated by traded volume and price impact by a square-root model; candles are hourly; a pool the data source never listed is missing. One period and one data source: a rule that holds here is not a promise about the future. The report lists these limits next to its numbers.
 
 ## Phase 2
 
@@ -129,7 +139,6 @@ Designed, not built for the hackathon:
 - Real execution from the user's wallet.
 - Rules on 5-minute, 15-minute and daily bars.
 - Analogies as a rule condition ("enter when the look-alikes ended up"), judged by the same six tests.
-- Live paper tracking of a frozen rule after its verdict.
 
 ## Credits
 

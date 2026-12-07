@@ -1,0 +1,17 @@
+# Advances the paper runs every 15 minutes (the Vercel cron in vercel.json only runs once a day).
+# Needs the repo secret CRON_SECRET (same value as on the server) and the repo variable VEREDICTO_URL.
+name: tick
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+jobs:
+  tick:
+    if: vars.VEREDICTO_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsS --max-time 240 -H "Authorization: Bearer $CRON_SECRET" "$VEREDICTO_URL/api/runs/tick"
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          VEREDICTO_URL: ${{ vars.VEREDICTO_URL }}

@@ -17,6 +17,7 @@ dependencies = [
   "matplotlib>=3.11.2",
   "mcp>=2.3.0",
   "psycopg[binary]>=3.2",
+  "pyjwt[crypto]>=2.15.1",
 ]
 
 [dependency-groups]
@@ -38,6 +39,7 @@ markers = [
   "h10: milestone 10, analogs",
   "h11: milestone 11, MCP server, duplicate and archive",
   "h12: milestone 12, repository closing",
+  "h13: milestone 13, paper runs",
   "live: needs COINGECKO_API_KEY and network",
   "devnet: sends a real transaction on Solana devnet",
   "llm: needs ANTHROPIC_API_KEY and network",

@@ -55,18 +55,15 @@ class Chain:
     def server_address(self) -> str | None:
         return str(self._keypair().pubkey()) if self.keypair_path.exists() else None
 
-    def send_memo(self, text: str, wait_seconds: int = 30) -> str:
-        """Sign and send a Memo transaction with the server wallet. Returns the signature once confirmed."""
+    def _send(self, instruction, wait_seconds: int = 30) -> str:
+        """Sign one instruction with the server wallet and send it. Returns the signature once confirmed."""
         from solders.hash import Hash
-        from solders.instruction import AccountMeta, Instruction
         from solders.message import Message
-        from solders.pubkey import Pubkey
         from solders.transaction import Transaction
 
         kp = self._keypair()
-        ix = Instruction(Pubkey.from_string(MEMO_PROGRAM), text.encode(), [AccountMeta(kp.pubkey(), True, True)])
         blockhash = Hash.from_string(self._rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"])
-        tx = Transaction([kp], Message([ix], kp.pubkey()), blockhash)
+        tx = Transaction([kp], Message([instruction], kp.pubkey()), blockhash)
         signature = self._rpc("sendTransaction", [base64.b64encode(bytes(tx)).decode(), {"encoding": "base64"}])
         deadline = time.time() + wait_seconds
         while time.time() < deadline:
@@ -74,7 +71,23 @@ class Chain:
             if status and status.get("confirmationStatus") in ("confirmed", "finalized"):
                 return signature
             time.sleep(1)
-        raise RuntimeError("memo transaction was sent but not confirmed in time")
+        raise RuntimeError("the transaction was sent but not confirmed in time")
+
+    def send_memo(self, text: str, wait_seconds: int = 30) -> str:
+        """A Memo transaction signed by the server wallet."""
+        from solders.instruction import AccountMeta, Instruction
+        from solders.pubkey import Pubkey
+
+        me = self._keypair().pubkey()
+        return self._send(Instruction(Pubkey.from_string(MEMO_PROGRAM), text.encode(), [AccountMeta(me, True, True)]), wait_seconds)
+
+    def send_sol(self, to: str, lamports: int, wait_seconds: int = 30) -> str:
+        """A transfer from the server wallet: gas for a person's new wallet (devnet)."""
+        from solders.pubkey import Pubkey
+        from solders.system_program import TransferParams, transfer
+
+        me = self._keypair().pubkey()
+        return self._send(transfer(TransferParams(from_pubkey=me, to_pubkey=Pubkey.from_string(to), lamports=lamports)), wait_seconds)
 
     def explorer_url(self, signature: str) -> str:
         suffix = "" if self.cluster == "mainnet-beta" else f"?cluster={self.cluster}"

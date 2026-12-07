@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Arrow } from "./ui";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
@@ -8,6 +8,11 @@ import { Settings, SETTINGS_TABS, SettingsTab } from "./Settings";
 import { RuleEditor, blankRule } from "./RuleEditor";
 import { Connected, connect, signMemo } from "./wallet";
 import { Avatar, colorOf } from "./Avatar";
+import { Runs } from "./Runs";
+import type { Signer } from "./account/Privy";
+
+// Sign-in is its own chunk, asked for only when the server names a Privy app.
+const Account = lazy(() => import("./account/Privy"));
 
 const EXAMPLES = [
   "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours.",
@@ -50,9 +55,9 @@ function Workspace() {
   const [navOpen, setNavOpen] = useState(false);
   const [key, setKey] = useState(accessKey.get);
   const [user, setUser] = useState<User | null>(null);
-  const [providers, setProviders] = useState<string[]>([]);
-  useEffect(() => { api.me().then(setUser).catch(() => {}); }, [key]);
-  useEffect(() => { api.providers().then(setProviders).catch(() => {}); }, []);
+  const [signer, setSigner] = useState<Signer | null>(null);
+  const loadUser = useCallback(() => { api.me().then(setUser).catch(() => {}); }, []);
+  useEffect(loadUser, [key]);
 
   const loadRows = useCallback(async () => {
     const [active, all] = await Promise.all([api.studies(), api.studies(true)]);
@@ -101,18 +106,9 @@ function Workspace() {
           ))}
           {rows.length === 0 && <p className="hint side-empty">No strategies yet. Press + and say one.</p>}
         </nav>
-        {user ? (
-          <div className="account">
-            {user.avatar ? <img src={user.avatar} alt="" width={36} height={36} /> : <span className="gear">{(user.name ?? "?")[0]}</span>}
-            <span className="lines"><strong>{user.name ?? user.email}</strong><small>Studies saved to your account</small></span>
-            <button className="link" onClick={() => api.signOut()}>Sign out</button>
-          </div>
-        ) : providers.length > 0 && (
-          <div className="account signin">
-            <small>Sign in to keep your strategies on every device.</small>
-            {providers.map((p) => <button key={p} onClick={() => api.signIn(p)}>Continue with {p === "github" ? "GitHub" : "Google"}</button>)}
-          </div>
-        )}
+        {status.privy_app_id && <Suspense fallback={null}>
+          <Account appId={status.privy_app_id} cluster={status.cluster} user={user} onUser={() => { loadUser(); loadRows().catch(() => {}); }} onSigner={setSigner} />
+        </Suspense>}
         <a id="open-settings" href="/settings/analogies" className={page === "settings" ? "study side-foot current" : "study side-foot"} onClick={(e) => { e.preventDefault(); openSettings(tab); }}>
           <span className="gear"><Gear /></span><span className="lines"><strong>Settings</strong><small>Analogies, data, access key</small></span>
         </a>
@@ -121,7 +117,7 @@ function Workspace() {
         {page === "settings"
           ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} signedIn={user?.name ?? user?.email ?? null} onKey={(k) => { accessKey.set(k); setKey(k); }}
               archived={archivedRows} onOpen={(id) => open(id)} onUnarchive={async (id) => { await api.archive(id, false); await loadRows(); }} />
-          : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} first={opening} onFirst={() => setOpening(null)} />
+          : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} signer={signer} first={opening} onFirst={() => setOpening(null)} />
           : <Welcome status={status} onNew={newStudy} />}
       </main>
     </div>
@@ -195,7 +191,7 @@ function Composer({ text, setText, busy, setBusy, setNotice, voice, placeholder,
   );
 }
 
-function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void>; first?: string | null; onFirst?: () => void }) {
+function Thread({ study, status, refresh, go, signer, first, onFirst }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void>; signer?: Signer | null; first?: string | null; onFirst?: () => void }) {
   const [editing, setEditing] = useState<Rule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -241,15 +237,18 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
     });
   // A chat opened from the home text box arrives with its first message.
   useEffect(() => { if (first) { onFirst?.(); send(first); } }, []);
-  const freezeWith = (useWallet: boolean) => run("Freezing", async () => {
+  const freezeWith = (useWallet: boolean, own?: Signer) => run("Freezing", async () => {
     let c: Connected | null = null;
-    if (useWallet) { c = await connect(); setWallet(c); }
-    await api.freeze(study.id, c?.address);
+    if (useWallet && !own) { c = await connect(); setWallet(c); }
+    await api.freeze(study.id, own?.address ?? c?.address);
     setChoosing(false);
   });
   const signAndRun = (card: FreezeCard) => run(card.signed_by_server ? "Signing with the server wallet and running the final period" : "Waiting for your signature", async () => {
     let signature: string | undefined;
-    if (!card.signed_by_server) {
+    if (!card.signed_by_server && signer?.address === card.signer) {      // frozen with the wallet that came with the account
+      signature = await signer.signMemo(card.memo, card.memo_program, card.cluster);
+      setBusy("Running the final period");
+    } else if (!card.signed_by_server) {
       const c = wallet ?? (await connect());
       if (c.address !== card.signer) throw new Error(`Connect the wallet that froze this rule: ${short(card.signer)}`);
       signature = await signMemo(c, card.memo, card.memo_program, card.cluster);
@@ -330,6 +329,7 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
       {!empty && <header className="thread-head">
         <span className="chip"><Avatar id={study.id} size={22} /><strong>{study.title}</strong></span>
         {study.messages.length > 0 && <span className="tools">
+          <Runs study={study} status={status} verdict={report?.verdict} />
           <button id="duplicate" className="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
           <button id="archive" className="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
         </span>}
@@ -353,7 +353,8 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
           <h2>Freeze this rule</h2>
           <p>Freezing locks the rule. Its fingerprint goes into a Solana transaction, and after that the rule runs once on the final period. You cannot edit or explore this study again.</p>
           <div className="actions">
-            {status.cluster !== "offline" && <button id="freeze-wallet" className="primary" disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</button>}
+            {signer && <button id="freeze-account" className="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your Veredicto wallet</button>}
+            {status.cluster !== "offline" && <button id="freeze-wallet" className={signer ? "" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</button>}
             {status.server_wallet && <button id="freeze-server" className={status.cluster === "offline" ? "primary" : ""} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</button>}
             <button className="ghost" disabled={!!busy} onClick={() => setChoosing(false)}>Not yet</button>
           </div>

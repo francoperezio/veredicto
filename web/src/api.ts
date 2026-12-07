@@ -38,7 +38,16 @@ export type Study = { id: string; title: string; status: "draft" | "frozen" | "d
   messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string; archived: boolean; parent_id: string | null };
 export type StudyRow = { id: string; title: string; status: string; updated_at: number; archived: boolean; preview: string };
 export type DataStatus = { snapshot: string; from: string; to: string; pools: number; dead_pools: number; candles: number;
-  dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean };
+  dexes: string[]; indicators: string[]; timeframes: string[]; engine: string; cluster: string; server_wallet: string | null; translator: boolean; voice: boolean; runs?: { feed: "coingecko" | "replay" | null; max_pools: number }; privy_app_id: string | null };
+// Paper runs: real prices, simulated money. All timestamps are unix seconds.
+let clockSkew = 0;   // server clock minus this browser's: an offline replay may run fast
+export const serverNow = () => Date.now() / 1000 + clockSkew;
+export type Run = { id: string; study_id: string; status: "running" | "finished" | "stopped"; feed: "coingecko" | "replay"; rule_sha256: string;
+  started_at: number; ends_at: number; finished_at: number | null; capital_usd: number; balance_usd: number; pnl_usd: number; pnl_pct: number;
+  trades: number; open_positions: number; pools: number; last_bar_ts: number | null; next_bar_ts: number; updated_at: number };
+export type RunTrade = { pool: string; name: string; dex: string; entry_ts: number; exit_ts: number | null; entry_price: number; exit_price: number | null;
+  notional_usd: number; net_pnl: number; reason: string; open: boolean };
+export type RunDetail = Omit<Run, "trades"> & { plain_text: string; trades: RunTrade[]; equity: [number, number][]; skipped: Record<string, unknown> };
 export type Verification = { result: "match" | "no match"; match: boolean; signature: string; memo_on_chain: string | null;
   recomputed_sha256: string | null; block_time: number | null; slot: number | null; signer: string; signed_by: string; cluster: string;
   explorer_url: string; study_id: string; plain_text: string; verdict: string };
@@ -73,12 +82,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
-export type User = { name: string | null; email: string | null; avatar: string | null; provider: "google" | "github" };
+export type User = { name: string | null; email: string | null; avatar: string | null; provider: string; wallet: string | null; funded: boolean };
 
 export const api = {
   me: () => call<{ user: User | null }>("GET", "/me").then((r) => r.user),
-  providers: () => call<{ providers: string[] }>("GET", "/auth/providers").then((r) => r.providers),
-  signIn: async (provider: string) => { location.href = (await call<{ url: string }>("POST", `/auth/${provider}/start`)).url; },
+  privySignIn: (token: string) => call<{ user: User }>("POST", "/auth/privy", { token }).then((r) => r.user),
+  fundWallet: () => call<{ signature: string }>("POST", "/wallet/fund"),
   signOut: async () => { await call("POST", "/auth/logout"); localStorage.removeItem("veredicto:key"); location.assign("/app"); },
   status: () => call<DataStatus>("GET", "/data/status"),
   studies: (archived = false) => call<{ studies: StudyRow[] }>("GET", `/studies${archived ? "?archived=true" : ""}`).then((r) => r.studies),
@@ -106,5 +115,9 @@ export const api = {
   chart: (study_id: string, id: string, query = "") => call<any>("GET", `/reports/${study_id}/charts/${id}${query}`),
   catalog: () => call<{ gallery: { id: string; title: string; look_for: string }[]; label: string }>("GET", "/charts/catalog"),
   requestChart: (study_id: string, text: string) => call<{ status: "chart" | "nearest"; chart?: any; note?: string; templates?: { id: string; title: string; look_for: string }[] }>("POST", "/charts/request", { study_id, text }),
+  runs: (study_id: string) => call<{ runs: Run[]; now: number }>("GET", `/studies/${study_id}/runs`).then((r) => { clockSkew = r.now - Date.now() / 1000; return r.runs; }),
+  run: (id: string) => call<RunDetail>("GET", `/runs/${id}`),
+  startRun: (study_id: string, duration_hours: number) => call<Run>("POST", `/studies/${study_id}/runs`, { duration_hours }),
+  stopRun: (id: string) => call<Run>("POST", `/runs/${id}/stop`),
   verify: (signature: string) => call<Verification>("GET", `/verify/${signature}`),
 };
