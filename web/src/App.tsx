@@ -87,7 +87,7 @@ function Workspace() {
     <div className="layout">
       <aside className={navOpen ? "open" : ""}>
         <header className="side-head">
-          <a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}>Veredicto</a>
+          <a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}><Avatar id="strategies1" size={26} />Strategies</a>
           <button className="round chats-toggle" aria-expanded={navOpen} aria-controls="chats" onClick={() => setNavOpen(!navOpen)}>{navOpen ? "Close" : "Chats"}</button>
           <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()}><Plus /></button>
         </header>
@@ -206,6 +206,8 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   const [wallet, setWallet] = useState<Connected | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [changed, setChanged] = useState<string[]>([]);
+  const open = useRef<Rule | null>(null);   // the rule as it stands in the editor, hand edits included
+  const blank = useRef(false);              // the editor holds blank fields: words still describe a rule from scratch
   const [explained, setExplained] = useState<{ text: string; source: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const last = study.messages[study.messages.length - 1];
@@ -213,8 +215,8 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   // A proposal from the translator opens in the editor: it becomes the rule only when confirmed there.
   useEffect(() => {
     if (study.status !== "draft" || !last) return;
-    if (last.kind === "proposal") { setEditing(last.content.rule); setChanged(last.content.changed ?? []); }
-    if (last.kind === "manual" && !study.rule) { setEditing({ ...blankRule(status), original_text: last.content.original_text }); setChanged([]); }
+    if (last.kind === "proposal") { blank.current = false; setEditing(last.content.rule); setChanged(last.content.changed ?? []); }
+    if (last.kind === "manual" && !study.rule && (!open.current || blank.current)) { blank.current = true; setEditing({ ...blankRule(status), original_text: last.content.original_text }); setChanged([]); }
   }, [last?.id]);
 
   useEffect(() => { if (study.has_report) api.report(study.id).then(setReport); }, [study.id, study.has_report]);
@@ -231,7 +233,12 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   const showEditor = draft && (editing !== null || !study.rule);
 
   const send = (t: string) => run(status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving",
-    async () => { setEditing(null); setText(""); setPending(t); await api.sendText(study.id, t); });
+    async () => {
+      // With the editor open, the words are an order on the rule in it: the editor stays and reopens on the answer.
+      const base = status.translator && editing !== null && !blank.current ? open.current : null;
+      setEditing(base); if (!base) open.current = null;
+      setText(""); setPending(t); await api.sendText(study.id, t, base ?? undefined);
+    });
   // A chat opened from the home text box arrives with its first message.
   useEffect(() => { if (first) { onFirst?.(); send(first); } }, []);
   const freezeWith = (useWallet: boolean) => run("Freezing", async () => {
@@ -307,8 +314,8 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
   if (empty) fromStart.current = true;   // ponytail: once shown empty, the bar drops on the first send; old chats open still
   const composer = (
     <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus={study.messages.length === 0} color={colorOf(study.id)} arriving={!empty && fromStart.current}
-      onSubmit={() => send(text.trim())} onFields={() => setEditing(study.rule ?? blankRule(status))} fieldsLabel={study.rule ? "Edit the fields" : "Fill the fields"}
-      placeholder={!status.translator ? `Add a note to ${study.title}` : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
+      onSubmit={() => send(text.trim())} onFields={() => { blank.current = !study.rule; setEditing(study.rule ?? blankRule(status)); }} fieldsLabel={study.rule ? "Edit the fields" : "Fill the fields"}
+      placeholder={!status.translator ? `Add a note to ${study.title}` : editing !== null && !blank.current ? "Change this rule in words or by voice: set the stop to 5" : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
   );
 
   return (
@@ -317,7 +324,7 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
         <Start status={status} onPick={send}>
           {status.translator ? composer : <div className="actions">
             <button id="start-fields" className="primary" onClick={() => setEditing(exampleRule(status))}>Start from an example</button>
-            <button id="start-blank" onClick={() => setEditing(blankRule(status))}>Start from blank fields</button></div>}
+            <button id="start-blank" onClick={() => { blank.current = true; setEditing(blankRule(status)); }}>Start from blank fields</button></div>}
         </Start>
       )}
       {!empty && <header className="thread-head">
@@ -336,8 +343,9 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
       {study.messages.map((msg) => <div key={msg.id} className={`msg ${msg.role}`}>{render(msg)}</div>)}
 
       {showEditor && editing !== null && (
-        <RuleEditor key={`${last?.id}-${changed.join()}`} initial={editing} status={status} changed={changed} onCancel={() => { setEditing(null); setChanged([]); }}
-          onConfirm={async (r) => { await api.setRule(study.id, r); setEditing(null); setChanged([]); await refresh(); }} />
+        <RuleEditor key={`${last?.id}-${changed.join()}`} initial={editing} status={status} changed={changed} onChange={(r) => { open.current = r; }}
+          onCancel={() => { open.current = null; setEditing(null); setChanged([]); }}
+          onConfirm={async (r) => { await api.setRule(study.id, r); open.current = null; setEditing(null); setChanged([]); await refresh(); }} />
       )}
 
       {choosing && draft && (

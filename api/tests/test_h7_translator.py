@@ -178,6 +178,18 @@ def test_h7_4_edit_changes_one_field(fake_llm, db_path, chain, example):
     assert "Order:\nponé el stop en 5" in llm.calls[0]["messages"][0]["content"] and "tools" not in llm.calls[0]
 
 
+def test_h7_4_text_order_edits_the_open_rule(fake_llm, db_path, chain, example):
+    """An order sent while the editor is open applies to the rule in the editor, not to a fresh translation."""
+    llm = fake_llm(Edit(changes=[Change(field="exit.stop_loss_pct", value_json="5")]))
+    client = app_with(llm, db_path, chain)
+    sid = client.post("/api/studies", json={}).json()["id"]
+    opened = {**example, "name": "Edited by hand"}
+    s = client.post(f"/api/studies/{sid}/messages", json={"kind": "text", "text": "stop at 5", "rule": opened}).json()
+    card = s["messages"][-1]["content"]
+    assert s["messages"][-1]["kind"] == "proposal" and s["rule"] is None
+    assert card["changed"] == ["exit.stop_loss_pct"] and card["rule"]["name"] == "Edited by hand"
+
+
 def test_h7_4_edit_drops_the_assumption_it_replaces(fake_llm):
     rule = tr.build(DRAFT, SENTENCE, PERIOD)
     out = tr.edit(fake_llm(Edit(changes=[Change(field="sizing.notional_usd", value_json="500")])), rule, "use 500 per trade")

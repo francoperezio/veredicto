@@ -238,7 +238,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             db.execute("UPDATE studies SET title = ? WHERE id = ?", (rule.name, s["id"]))
         store.add_message(db, s["id"], "system", "rule", {**card, **(extra or {})})
 
-    def answer_text(s: dict, text: str) -> None:
+    def answer_text(s: dict, text: str, open_rule: dict | None = None) -> None:
         """Text in a draft study: the first sentences become a rule, later ones are orders to change it.
         The model gets the person's words (and, for an order, the rule). Never data or results.
         The answer is a proposal: nothing becomes the study's rule until the person confirms it."""
@@ -247,8 +247,9 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             if not s["rule"]:
                 store.add_message(db, sid, "system", "manual", {"original_text": text, "reason": "No language model is configured on this server. Fill the fields."})
             return
-        if s["rule"]:
-            out = translator.edit(llm, s["rule"], text)
+        base = open_rule or s["rule"]     # the rule open in the editor, hand edits included, wins over the confirmed one
+        if base:
+            out = translator.edit(llm, base, text)
         else:
             said = "\n".join(m["content"]["text"] for m in store.messages(db, sid) if m["kind"] == "text")
             out = translator.translate(llm, said, {"from": verdict._iso(snap.start_ts)[:10], "to": verdict._iso(snap.end_ts)[:10]})
@@ -278,9 +279,10 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                 raise HTTPException(422, {"errors": [{"field": "rule", "message": "missing"}]})
             accept_rule(s, parse_or_422(body.rule))
         elif body.kind == "text" and body.text and body.text.strip():
+            open_rule = parse_or_422(body.rule).model_dump(by_alias=True) if body.rule else None   # before anything is stored
             store.add_message(db, sid, "user", "text", {"text": body.text.strip()})
             if s["status"] == "draft":
-                answer_text(s, body.text.strip())
+                answer_text(s, body.text.strip(), open_rule)
         else:
             raise HTTPException(422, {"errors": [{"field": "kind", "message": "send a text or a rule"}]})
         return study_view(sid)
