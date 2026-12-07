@@ -15,8 +15,11 @@ const tone = (x: number) => (x > 0 ? "up" : x < 0 ? "down" : "");
 const money = (x: number, signed = false) =>
   `${x < 0 ? "−" : signed && x > 0 ? "+" : ""}$${Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: Math.abs(x) < 100 && x % 1 ? 2 : 0 })}`;
 const price = (p: number) => `$${p.toLocaleString("en-US", { maximumSignificantDigits: 4 })}`;
-// ponytail: relative times are computed at render, so they are as fresh as the last poll (60 s), no ticking clock
-const span = (seconds: number) => { const m = Math.round(Math.abs(seconds) / 60); return m < 1 ? "under a minute" : m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+// ponytail: relative times are computed at render, so they are as fresh as the last poll (60 s), no ticking clock.
+// A replay faster than 1x puts the server clock ahead of this one: negative spans clamp to zero.
+const span = (seconds: number) => { const m = Math.round(Math.max(0, seconds) / 60); return m < 1 ? "under a minute" : m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+const REASONS: Record<string, string> = { end_of_period: "closed at the end of the run", take_profit: "take profit", stop_loss: "stop loss", trailing_stop: "trailing stop", max_bars: "time limit" };
+const why = (t: { open: boolean; reason: string }) => (t.open ? "open, marked at the last close" : REASONS[t.reason] ?? t.reason.replace(/_/g, " "));
 const dayOf = (ts: number) => new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 function useDetail(run: Run) {
@@ -50,7 +53,7 @@ function Trades({ d, limit, none }: { d: RunDetail | null; limit?: number; none:
     <>
       <ul className="runs-trades">
         {shown.map((t, i) => (
-          <li key={i}>
+          <li key={i} title={why(t)}>
             <span className="runs-name"><strong>{t.name || short(t.pool, 4)}</strong><small>{t.dex}</small></span>
             <span className="runs-px">{price(t.entry_price)} → {t.open || t.exit_price == null ? <em>open</em> : price(t.exit_price)}</span>
             <b className={tone(t.net_pnl)}>{money(t.net_pnl, true)}</b>
