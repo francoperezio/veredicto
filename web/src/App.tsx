@@ -8,6 +8,7 @@ import { Settings, SETTINGS_TABS, SettingsTab } from "./Settings";
 import { RuleEditor, blankRule } from "./RuleEditor";
 import { Connected, connect, signMemo } from "./wallet";
 import { Avatar, colorOf } from "./Avatar";
+import { Runs } from "./Runs";
 
 const EXAMPLES = [
   "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours.",
@@ -323,6 +324,7 @@ function Thread({ study, status, refresh, go, first, onFirst }: { study: Study; 
       {!empty && <header className="thread-head">
         <span className="chip"><Avatar id={study.id} size={22} /><strong>{study.title}</strong></span>
         {study.messages.length > 0 && <span className="tools">
+          <Runs study={study} status={status} verdict={report?.verdict} />
           <button id="duplicate" className="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
           <button id="archive" className="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
         </span>}
