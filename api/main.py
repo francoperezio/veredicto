@@ -15,11 +15,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 import mcp_server
-from api import auth, voice
+from api import auth, runs, voice
 from api.solana import Chain, LocalChain
 from engine import commit as commitment
 from engine import report as full_report
-from engine import analogs, charts, costs_validation, simulate, snapshot, store, translator, verdict
+from engine import analogs, charts, costs_validation, live, simulate, snapshot, store, translator, verdict
+from engine.cg import Coingecko
 from engine.config import DATA_DIR, DEXES, FIXTURES_DIR, ROOT, load_env
 from engine.rule import INDICATORS, TIMEFRAMES, Rule, describe, parse
 from engine.universe import Panel
@@ -110,7 +111,8 @@ def rule_errors(e: ValidationError) -> list[dict]:
 
 
 def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = None, chain=None,
-               n_placebos: int = verdict.PLACEBOS, llm="env") -> FastAPI:
+               n_placebos: int = verdict.PLACEBOS, llm="env", feed="env", now=None) -> FastAPI:
+    """`feed` is where paper runs get their prices (None: no runs) and `now` their clock, both injectable for tests."""
     load_env()
     llm = translator.client_from_env() if llm == "env" else llm
     snapshot_path = Path(snapshot_path or os.environ.get("VEREDICTO_SNAPSHOT") or DATA_DIR / "snapshots" / "main")
@@ -124,6 +126,12 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
     db = store.connect(db_path or DATA_DIR / "veredicto.sqlite")
     chain = chain or (LocalChain(DATA_DIR) if os.environ.get("SOLANA_CLUSTER") == "offline" else Chain())
     panels: dict[int, Panel] = {}
+    if feed == "env":       # offline never reaches for the network, even with a key around
+        if os.environ.get("SOLANA_CLUSTER") == "offline":
+            feed = live.ReplayFeed(snap, int(time.time()), float(os.environ.get("VEREDICTO_REPLAY_SPEED") or 1))
+        else:
+            feed = live.CoingeckoFeed(Coingecko()) if os.environ.get("COINGECKO_API_KEY") else None
+    clock = now or (lambda: feed.clock(time.time()) if hasattr(feed, "clock") else int(time.time()))
 
     @contextlib.asynccontextmanager
     async def lifespan(_):
@@ -198,7 +206,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                 "dead_pools": int(p.dead_at_end().sum()), "candles": int(len(snap.candles)),
                 "dexes": DEXES, "indicators": INDICATORS, "timeframes": list(TIMEFRAMES),
                 "engine": engine_id, "cluster": chain.cluster, "server_wallet": chain.server_address(),
-                "translator": llm is not None, "voice": voice.available()}
+                "translator": llm is not None, "voice": voice.available(),
+                "runs": {"feed": feed.name if feed else None, "max_pools": live.MAX_POOLS}}
 
     # --- studies and their thread ---------------------------------------------------------------
 
@@ -294,6 +303,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             return {"text": voice.transcribe(file.file.read(), file.filename or "audio", file.content_type or "application/octet-stream", lang)}
         except Exception as e:
             raise HTTPException(502, f"the transcription service failed: {e}")
+
+    app.include_router(runs.router(db, snap, costs, feed, clock, own, owner_of))
 
     # --- rules --------------------------------------------------------------------------------
 

@@ -60,6 +60,25 @@ CREATE TABLE IF NOT EXISTS key_links (       -- access keys signed in to an acco
   user_id TEXT NOT NULL REFERENCES users(id),
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS runs (            -- paper runs: a copy of the rule followed on live prices (engine/live.py)
+  id TEXT PRIMARY KEY,
+  study_id TEXT NOT NULL REFERENCES studies(id),   -- the run belongs to whoever owns the study
+  rule_json TEXT NOT NULL,                    -- the run's own copy: later edits of the draft do not reach it
+  rule_sha256 TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'running',     -- running | finished | stopped
+  feed TEXT NOT NULL,
+  pools_json TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  ends_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  capital_usd DOUBLE PRECISION NOT NULL,
+  balance_usd DOUBLE PRECISION NOT NULL,
+  n_trades INTEGER NOT NULL DEFAULT 0,
+  open_positions INTEGER NOT NULL DEFAULT 0,
+  last_bar_ts INTEGER,
+  last_tick_at INTEGER,
+  detail_json TEXT NOT NULL DEFAULT '{}'
+);
 """
 
 
@@ -367,3 +386,53 @@ def user_of_key(db, key_hash: str) -> dict | None:
     row = db.execute("""SELECT u.id, u.provider, u.email, u.name, u.avatar FROM key_links k JOIN users u ON u.id = k.user_id
                         WHERE k.key_hash = ?""", (key_hash,)).fetchone()
     return dict(row) if row else None
+
+
+# --- paper runs: the last computed state of each; engine/live.py recomputes it from scratch on every tick ---
+
+def create_run(db, study_id: str, rule: dict, rule_sha256: str, feed: str, pools: list[str], started_at: int, ends_at: int,
+               capital_usd: float) -> str:
+    rid = uuid.uuid4().hex[:12]
+    db.execute("""INSERT INTO runs (id, study_id, rule_json, rule_sha256, feed, pools_json, started_at, ends_at, capital_usd, balance_usd)
+                  VALUES (?,?,?,?,?,?,?,?,?,?)""",
+               (rid, study_id, json.dumps(rule), rule_sha256, feed, json.dumps(pools), started_at, ends_at, capital_usd, capital_usd))
+    db.commit()
+    return rid
+
+
+def _run(row) -> dict:
+    r = dict(row)
+    r["rule"], r["pools"], r["detail"] = json.loads(r.pop("rule_json")), json.loads(r.pop("pools_json")), json.loads(r.pop("detail_json"))
+    return r
+
+
+def get_run(db, rid: str) -> dict | None:
+    row = db.execute("SELECT * FROM runs WHERE id = ?", (rid,)).fetchone()
+    return _run(row) if row else None
+
+
+def runs_of_study(db, sid: str) -> list[dict]:
+    """Newest first."""
+    return [_run(r) for r in db.execute("SELECT * FROM runs WHERE study_id = ? ORDER BY started_at DESC, id", (sid,)).fetchall()]
+
+
+def running_runs(db, owner: str | None = None) -> list[dict]:
+    """Every run still going, or those of one owner (through the study, so they follow it when the key signs in)."""
+    if owner is None:
+        return [_run(r) for r in db.execute("SELECT * FROM runs WHERE status = 'running' ORDER BY started_at, id").fetchall()]
+    return [_run(r) for r in db.execute("""SELECT r.* FROM runs r JOIN studies s ON s.id = r.study_id
+                                           WHERE r.status = 'running' AND s.owner_key = ? ORDER BY r.started_at, r.id""", (owner,)).fetchall()]
+
+
+def save_tick(db, rid: str, state: dict, now=None) -> None:
+    """Store what live.evaluate returned. A run that is no longer running is frozen: the write is a no-op."""
+    detail = {k: state[k] for k in ("trades", "equity", "skipped")}
+    db.execute("""UPDATE runs SET balance_usd = ?, n_trades = ?, open_positions = ?, last_bar_ts = ?, last_tick_at = ?, detail_json = ?
+                  WHERE id = ? AND status = 'running'""",
+               (state["balance_usd"], len(state["trades"]), state["open_positions"], state["last_bar_ts"], _now(now), json.dumps(detail), rid))
+    db.commit()
+
+
+def finish_run(db, rid: str, status: str, finished_at: int) -> None:
+    db.execute("UPDATE runs SET status = ?, finished_at = ? WHERE id = ? AND status = 'running'", (status, finished_at, rid))
+    db.commit()

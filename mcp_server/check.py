@@ -1,7 +1,7 @@
 """Self-check of the MCP server with a real MCP client over HTTP.
 
     python -m mcp_server.check walkthrough    a sentence through translate_rule, validate_rule and explore_rule (H11.1)
-    python -m mcp_server.check tools          the nine tools, each called once (H11.3)
+    python -m mcp_server.check tools          the twelve tools, each called once (H11.3)
 
 It starts the service on a free local port with the offline snapshot, a temporary database and a stand-in
 for Solana, so it needs no network. With ANTHROPIC_API_KEY set the sentence goes through the real
@@ -26,6 +26,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from api.fakes import FakeChain
 from api.main import create_app
+from engine import live, snapshot
 from engine.config import FIXTURES_DIR, ROOT
 from mcp_server import PNG_CHARTS, TOOLS
 
@@ -42,8 +43,9 @@ def serving(llm="env", n_placebos=40, **kw):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     tmp = tempfile.TemporaryDirectory()
+    feed = live.ReplayFeed(snapshot.load(FIXTURES_DIR), int(time.time()))      # paper runs on replayed prices: no network
     app = create_app(kw.pop("snapshot_path", FIXTURES_DIR), kw.pop("db_path", Path(tmp.name) / "check.sqlite"), kw.pop("chain", FakeChain()),
-                     n_placebos=n_placebos, llm=llm)
+                     n_placebos=n_placebos, llm=llm, feed=feed)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -122,7 +124,11 @@ async def tools(base: str, key: str = "check") -> dict:
         out["query_analogs"] = (await tool(client, "query_analogs", pool=pool))[0]["status"]
         out["list_studies"] = len((await tool(client, "list_studies"))[0]["studies"])
         out["get_study"] = [m["kind"] for m in (await tool(client, "get_study", study_id=sid))[0]["messages"]][-3:]
-    assert len(out) == 9
+        run = (await tool(client, "start_run", study_id=sid))[0]
+        out["start_run"] = run["status"]
+        out["list_runs"] = len((await tool(client, "list_runs", study_id=sid))[0]["runs"])
+        out["stop_run"] = (await tool(client, "stop_run", run_id=run["id"]))[0]["status"]
+    assert len(out) == 12
     return out
 
 

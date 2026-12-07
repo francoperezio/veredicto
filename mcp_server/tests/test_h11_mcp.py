@@ -72,9 +72,9 @@ def test_h11_2_the_31st_exploration_in_an_hour_is_refused(base):
     run(go())
 
 
-def test_h11_3_nine_tools_answer(base):
+def test_h11_3_twelve_tools_answer(base):
     out = run(check.tools(base))
-    assert set(out) == set(TOOLS) and len(TOOLS) == 9
+    assert set(out) == set(TOOLS) and len(TOOLS) == 12
     assert out["request_verdict"] in ("holds", "does_not_hold", "insufficient_data") and all(c in out["make_chart"] for c in PNG_CHARTS)
 
 

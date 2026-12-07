@@ -22,12 +22,14 @@ from engine import charts
 
 PNG_CHARTS = ["G1", "G2", "G3", "A1", "A2", "A3", "A4", "A5"]      # the rest is shown on the web (spec 17.4)
 TOOLS = ["translate_rule", "validate_rule", "explore_rule", "freeze_rule", "request_verdict", "make_chart",
-         "query_analogs", "list_studies", "get_study"]
+         "query_analogs", "list_studies", "get_study", "start_run", "list_runs", "stop_run"]
 INSTRUCTIONS = """Veredicto tests a trading rule for Solana DEX pools against history and says whether it holds.
 The walk: translate_rule (words to a candidate rule) -> validate_rule -> explore_rule (development period, as often as
 needed; every call counts) -> freeze_rule (a person signs the rule's fingerprint on Solana) -> request_verdict (the final
 period runs once). Report the numbers exactly as returned. You cannot sign for the person and you cannot get a verdict
-without a confirmed signature."""
+without a confirmed signature.
+Apart from the verdict, start_run follows a study's rule on live prices with simulated money (a paper run); list_runs and
+stop_run read and end it. A paper run is not a verdict and sends no orders."""
 
 
 def exploration_chart(out: dict) -> dict:
@@ -149,6 +151,25 @@ def build(app) -> MCPServer:
     async def get_study(study_id: str, ctx: Context) -> dict:
         """A study's thread: what was said, each rule card, each exploratory run, the freeze and the verdict."""
         return {**await call(ctx, "GET", f"/studies/{study_id}"), **links(ctx, study_id)}
+
+    @server.tool(structured_output=False)
+    async def start_run(study_id: str, ctx: Context, duration_hours: int = 24) -> dict:
+        """Start a paper run of the study's rule: real prices from now on, simulated money, no order is ever sent.
+        duration_hours is 24, 72 or 168. The run keeps its own copy of the rule and goes on in the background; at most
+        3 running per access key. Read it later with list_runs."""
+        return {**await call(ctx, "POST", f"/studies/{study_id}/runs", {"duration_hours": duration_hours}), **links(ctx, study_id)}
+
+    @server.tool(structured_output=False)
+    async def list_runs(study_id: str, ctx: Context) -> dict:
+        """A study's paper runs, newest first: status (running, finished, stopped), balance, PnL, trades and open positions."""
+        return {**await call(ctx, "GET", f"/studies/{study_id}/runs"), **links(ctx, study_id)}
+
+    @server.tool(structured_output=False)
+    async def stop_run(run_id: str, ctx: Context) -> dict:
+        """Stop a running paper run now. Returns its final state with every trade; what was open is closed at the last bar."""
+        out = await call(ctx, "POST", f"/runs/{run_id}/stop")
+        out.pop("equity", None)
+        return out
 
     return server
 
