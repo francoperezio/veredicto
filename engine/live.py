@@ -6,6 +6,8 @@ so a missed tick loses nothing and a repeated one changes nothing. Only closed b
 """
 from typing import Protocol
 
+from concurrent.futures import ThreadPoolExecutor
+
 import httpx
 import pandas as pd
 
@@ -34,12 +36,18 @@ class CoingeckoFeed:
 
     def candles(self, addresses, since_ts, until_ts):
         hour, rows = until_ts // HOUR, []
+
+        def fetch(a):
+            try:
+                return a, self.cg.ohlcv(a, limit=1000)
+            except httpx.HTTPStatusError:                   # a pool the API no longer serves: it goes silent, the rest go on
+                return a, []
+
+        stale = [a for a in addresses if self._seen.get(a, (None,))[0] != hour]   # runs that watch the same pool share the call within an hour
+        with ThreadPoolExecutor(8) as pool:                 # one call per pool takes about a second: in a row, 40 pools make a reader wait
+            for a, candles in pool.map(fetch, stale):
+                self._seen[a] = (hour, candles)
         for a in addresses:
-            if self._seen.get(a, (None,))[0] != hour:       # runs that watch the same pool share the call within an hour
-                try:
-                    self._seen[a] = (hour, self.cg.ohlcv(a, limit=1000))
-                except httpx.HTTPStatusError:               # a pool the API no longer serves: it goes silent, the rest go on
-                    self._seen[a] = (hour, [])
             rows += [[a, int(c[0]), *map(float, c[1:6])] for c in self._seen[a][1]
                      if since_ts <= c[0] and c[0] + HOUR <= until_ts]         # drops the bar still forming
         return pd.DataFrame(rows, columns=COLUMNS).sort_values(["address", "ts"])       # the API answers newest first
