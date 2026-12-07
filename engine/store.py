@@ -1,5 +1,7 @@
-"""Studies, their thread, exploration counters and reports. One SQLite file, same as the pool registry."""
+"""Studies, their thread, exploration counters and reports. One SQLite file, same as the pool registry,
+or Postgres when DATABASE_URL is set (the hosted service, whose disk does not last between requests)."""
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -48,6 +50,11 @@ CREATE TABLE IF NOT EXISTS reports (
 """
 
 
+COLUMNS = ("owner_key TEXT NOT NULL DEFAULT ''",      # hash of the access key that owns the study ('' = no key)
+           "archived INTEGER NOT NULL DEFAULT 0",
+           "parent_id TEXT",                           # the study this one was duplicated from
+           "inherited_hashes_json TEXT")              # rules tried in its ancestors that have no exploration row
+
 class LimitReached(Exception):
     """More than 30 explorations of one study in one hour."""
 
@@ -71,7 +78,67 @@ class _PerThread:
         return getattr(db, name)
 
 
+class _Row(dict):
+    """A Postgres row read like sqlite3.Row: by column name or by position."""
+
+    def __getitem__(self, k):
+        return list(self.values())[k] if isinstance(k, int) else super().__getitem__(k)
+
+
+class _Cursor:
+    def __init__(self, cur):
+        self.cur = cur
+
+    @property
+    def lastrowid(self):
+        return self.cur.fetchone()["id"] if self.cur.description else None
+
+    def fetchone(self):
+        return self.cur.fetchone()
+
+    def fetchall(self):
+        return self.cur.fetchall()
+
+    def __iter__(self):
+        return iter(self.cur.fetchall())
+
+
+class _Postgres:
+    """The few sqlite3 calls this module makes, on Postgres. One autocommit connection per thread."""
+
+    def __init__(self, url: str):
+        self.url, self.local = url, threading.local()
+
+    def _conn(self):
+        import psycopg
+
+        c = getattr(self.local, "db", None)
+        if c is None or c.closed:
+            c = self.local.db = psycopg.connect(self.url, autocommit=True, row_factory=lambda cur: (
+                lambda values: _Row(zip([d.name for d in cur.description], values))))
+        return c
+
+    def execute(self, sql: str, params=()):
+        sql = sql.replace("?", "%s")
+        if sql.lstrip().upper().startswith("INSERT INTO MESSAGES"):     # sqlite's lastrowid
+            sql += " RETURNING id"
+        return _Cursor(self._conn().execute(sql, params))
+
+    def executescript(self, script: str):
+        script = script.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
+        self._conn().execute(script)
+
+    def commit(self):
+        pass
+
+
 def connect(path: Path | str):
+    if os.environ.get("DATABASE_URL") and str(path) != ":memory:":
+        db = _Postgres(os.environ["DATABASE_URL"])
+        db.executescript(SCHEMA)
+        for column in COLUMNS:
+            db.execute(f"ALTER TABLE studies ADD COLUMN IF NOT EXISTS {column}")
+        return db
     if str(path) == ":memory:":         # a private database: one connection is the only way to share it
         db = sqlite3.connect(path, check_same_thread=False)
         db.row_factory = sqlite3.Row
@@ -79,10 +146,7 @@ def connect(path: Path | str):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         db = _PerThread(path)
     db.executescript(SCHEMA)
-    for column in ("owner_key TEXT NOT NULL DEFAULT ''",      # hash of the access key that owns the study ('' = no key)
-                   "archived INTEGER NOT NULL DEFAULT 0",
-                   "parent_id TEXT",                           # the study this one was duplicated from
-                   "inherited_hashes_json TEXT"):              # rules tried in its ancestors that have no exploration row
+    for column in COLUMNS:
         try:
             db.execute(f"ALTER TABLE studies ADD COLUMN {column}")
         except sqlite3.OperationalError:                       # the column is already there
@@ -111,7 +175,7 @@ def duplicate(db, sid: str, owner: str = "", now=None) -> str:
         tried.add(src["commit"]["rule_sha256"])
     db.execute("UPDATE studies SET rule_json = ?, parent_id = ?, inherited_hashes_json = ? WHERE id = ?",
                (json.dumps(src["rule"]) if src["rule"] else None, sid, json.dumps(sorted(tried)), new))
-    db.execute("INSERT INTO explorations (study_id, rule_sha256, created_at) SELECT ?, rule_sha256, created_at FROM explorations WHERE study_id = ? ORDER BY id",
+    db.execute("INSERT INTO explorations (study_id, rule_sha256, created_at) SELECT CAST(? AS TEXT), rule_sha256, created_at FROM explorations WHERE study_id = ? ORDER BY id",
                (new, sid))
     db.commit()
     return new
@@ -158,7 +222,7 @@ def list_studies(db, owner: str = "", archived: bool = False) -> list[dict]:
     """The studies of one access key, each with its last message as a preview. Archived ones only when asked for."""
     rows = db.execute("""SELECT s.id, s.title, s.status, s.archived, s.parent_id, s.created_at, s.updated_at, m.kind, m.content_json
                          FROM studies s LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE study_id = s.id)
-                         WHERE s.owner_key = ? AND (s.archived = 0 OR ?) ORDER BY s.updated_at DESC, s.id""", (owner, int(archived))).fetchall()
+                         WHERE s.owner_key = ? AND (s.archived = 0 OR ? = 1) ORDER BY s.updated_at DESC, s.id""", (owner, int(archived))).fetchall()
     out = []
     for r in rows:
         row = {k: r[k] for k in ("id", "title", "status", "parent_id", "created_at", "updated_at")}

@@ -20,6 +20,10 @@ Each strategy is a chat: you say the rule in words or by voice, see it as fields
 | ![Each strategy is a chat: an empty one waiting for a rule](docs/screenshots/chat.png) | ![A rule in Spanish, confirmed and tried on the development period](docs/screenshots/explored.png) |
 | ![The report: verdict and the six tests first](docs/screenshots/report.png) | ![Settings, Analogies tab: what came after the look-alikes, against chance](docs/screenshots/analogies.png) |
 
+## Try it
+
+Live at **https://veredicto-gamma.vercel.app** (Solana devnet), MCP at `https://veredicto-gamma.vercel.app/mcp`.
+
 ## Installation
 
 You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12), Node 20 or newer with [pnpm](https://pnpm.io/), and `make`.
@@ -31,6 +35,8 @@ make demo-offline
 ```
 
 Open http://localhost:8000. That is the whole product on the small snapshot in `fixtures/` (200 pools, 45 of them dead): no API key, no wallet, no network. Start from the example rule, test it on development, freeze it and read the verdict; it takes a couple of minutes. In this mode the freeze is kept in a local file and every screen says "offline", because a commitment nobody else can see proves nothing.
+
+Deployed on Vercel: `app.py` is the entry point, studies live in Postgres (`DATABASE_URL`) because the function's disk does not last, and the server keypair comes as `SERVER_KEYPAIR_JSON`.
 
 Or with Docker: `docker build -t veredicto . && docker run -p 8000:8000 veredicto`.
 
@@ -110,7 +116,7 @@ Each milestone of the spec has criteria, and each criterion has tests named afte
 | H9 | Gallery A1 to A11, event study, charts asked for in words | done |
 | H10 | Historical analogies against random stretches, 12 real cases | done; session with a real trader pending |
 | H11 | MCP server with nine tools, access key shared with the web, duplicate and archive | done; test with Grok Bot pending |
-| H12 | Repository closed: this README, offline run on a clean machine | done: in a new container, 15 s from `git clone` to the verdict with no keys (`docs/verification/h12-container.txt`); public deployment pending |
+| H12 | Repository closed: this README, offline run on a clean machine, public deployment | done: in a new container, 15 s from `git clone` to the verdict with no keys (`docs/verification/h12-container.txt`); live at https://veredicto-gamma.vercel.app |
 
 ## What it does not do
 

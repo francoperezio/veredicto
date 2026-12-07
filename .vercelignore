@@ -1,0 +1,16 @@
+.venv
+.git
+.keys
+.env*
+!.env.example
+**/__pycache__
+.pytest_cache
+.playwright-mcp
+web/node_modules
+web/src
+data/raw
+data/*.sqlite*
+docs/screenshots
+docs/verification
+**/tests
+fixtures

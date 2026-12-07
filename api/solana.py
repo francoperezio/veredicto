@@ -20,6 +20,9 @@ class Chain:
         self.cluster = cluster or os.environ.get("SOLANA_CLUSTER", "devnet")
         self.rpc_url = rpc_url or os.environ.get("SOLANA_RPC_URL") or RPC[self.cluster]
         self.keypair_path = Path(keypair_path or os.environ.get("SERVER_KEYPAIR", ".keys/server-signer.json"))
+        if not keypair_path and os.environ.get("SERVER_KEYPAIR_JSON"):    # hosted: the keypair comes as a variable
+            self.keypair_path = Path("/tmp/server-signer.json")
+            self.keypair_path.write_text(os.environ["SERVER_KEYPAIR_JSON"])
 
     def _rpc(self, method: str, params: list):
         r = httpx.post(self.rpc_url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)

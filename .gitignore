@@ -13,3 +13,4 @@ data/
 .keys/
 .DS_Store
 .playwright-mcp/
+.vercel

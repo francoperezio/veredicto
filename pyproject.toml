@@ -16,6 +16,7 @@ dependencies = [
   "python-multipart>=0.0.34",
   "matplotlib>=3.11.2",
   "mcp>=2.3.0",
+  "psycopg[binary]>=3.2",
 ]
 
 [dependency-groups]

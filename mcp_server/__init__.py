@@ -15,6 +15,8 @@ import httpx
 from mcp.server.mcpserver import Context, Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.responses import Response
+from starlette.routing import Route
 
 from engine import charts
 
@@ -154,5 +156,7 @@ def build(app) -> MCPServer:
 def http_routes(server: MCPServer) -> list:
     """The Streamable HTTP endpoint at /mcp, as routes to add to the main app. Stateless, JSON answers."""
     # ponytail: host check off because the public hostname is not known here; the access key is the gate
-    return server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True,
+    # GET would open a standing event stream; on a hosted function that bills by the second for nothing
+    no_stream = Route("/mcp", lambda _: Response(status_code=405, headers={"Allow": "POST"}), methods=["GET", "DELETE"])
+    return [no_stream] + server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True,
                                       transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False)).routes
