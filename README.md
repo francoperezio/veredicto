@@ -22,7 +22,7 @@ Each strategy is a chat: you say the rule in words or by voice, see it as fields
 
 ## Try it
 
-Live at **https://veredicto-gamma.vercel.app** (Solana devnet), MCP at `https://veredicto-gamma.vercel.app/mcp`.
+Live at **https://getfindojo.vercel.app** (Solana devnet), MCP at `https://getfindojo.vercel.app/mcp`.
 
 ## Installation
 
@@ -92,7 +92,7 @@ The service speaks MCP over HTTP at `/mcp`, so an agent can translate, validate,
 3. Add the server to your MCP client. For Claude Code: `claude mcp add --transport http veredicto http://localhost:8000/mcp --header "X-Veredicto-Key: <your key>"`. Any client that takes a URL and a header works the same way.
 4. Ask: "Test this rule with FinDojo: buy when hourly volume is 3 times its average and price rose 5%, sell at +15% or -8%."
 
-Studies made by the agent appear in the web app under the same key. With `PRIVY_APP_ID` and `PRIVY_APP_SECRET` set, the web app offers Sign in (Privy: email, Google, GitHub or a wallet): signing in links the key of that browser to an account, so every key signed in to it, on any device or in an MCP client, sees the same studies. Each account comes with a Solana wallet that can sign the freeze; on devnet the server wallet sends it 0.002 SOL once to pay for the memo. Without those variables the app stays anonymous, key only. Tools: `translate_rule`, `validate_rule`, `explore_rule`, `freeze_rule`, `request_verdict`, `make_chart`, `query_analogs`, `list_studies`, `get_study`, `start_run`, `list_runs`, `stop_run`.
+Studies made by the agent appear in the web app under the same key. With `PRIVY_APP_ID` and `PRIVY_APP_SECRET` set, the web app offers Sign in (Privy: email, Google, GitHub or a wallet): signing in links the key of that browser to an account, so every key signed in to it, on any device or in an MCP client, sees the same studies. Each account comes with a Solana wallet that can sign the freeze; on devnet the server wallet sends it 0.002 SOL once to pay for the memo. With sign-in set up, making or changing anything needs an account (anonymous keys can only read), and `make users` lists who signed in. Without those variables the app stays anonymous, key only. Tools: `translate_rule`, `validate_rule`, `explore_rule`, `freeze_rule`, `request_verdict`, `make_chart`, `query_analogs`, `list_studies`, `get_study`, `start_run`, `list_runs`, `stop_run`.
 
 ## Runs
 
@@ -125,7 +125,7 @@ Each milestone of the spec has criteria, and each criterion has tests named afte
 | H9 | Gallery A1 to A11, event study, charts asked for in words | done |
 | H10 | Historical analogies against random stretches, 12 real cases | done; session with a real trader pending |
 | H11 | MCP server with twelve tools, access key shared with the web, duplicate and archive | done; test with Grok Bot pending |
-| H12 | Repository closed: this README, offline run on a clean machine, public deployment | done: in a new container, 15 s from `git clone` to the verdict with no keys (`docs/verification/h12-container.txt`); live at https://veredicto-gamma.vercel.app |
+| H12 | Repository closed: this README, offline run on a clean machine, public deployment | done: in a new container, 15 s from `git clone` to the verdict with no keys (`docs/verification/h12-container.txt`); live at https://getfindojo.vercel.app |
 | H13 | Paper runs: a rule followed on live prices with simulated money, in the background | done on replayed prices (`api/tests/test_h13_runs.py`); a run on the live CoinGecko feed still to be watched by hand |
 
 ## What it does not do

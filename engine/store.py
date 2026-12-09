@@ -91,6 +91,16 @@ CREATE TABLE IF NOT EXISTS landing_cache (   -- the answer to each text, so the 
   result_json TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS events (          -- what callers do (api/events.py): one row per call that changes or opens something
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  who TEXT NOT NULL,                          -- hash of the access key, or 'ip:' + hash of the address without one
+  method TEXT NOT NULL,
+  route TEXT NOT NULL,                        -- the route's template: what to group by
+  path TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  detail TEXT NOT NULL DEFAULT ''             -- the JSON body, cut short: the words they typed
+);
 """
 
 
@@ -404,6 +414,15 @@ def upsert_user(db, provider: str, subject: str, email: str | None, name: str | 
                (uid, provider, subject, email, name, avatar, wallet, _now(now)))
     db.commit()
     return uid
+
+
+def users(db) -> list[dict]:
+    """Everyone who signed in, newest first, with how much they made."""
+    return [dict(r) for r in db.execute("""SELECT u.id, u.email, u.name, u.wallet, u.created_at,
+        (SELECT COUNT(*) FROM studies s WHERE s.owner_key = 'user:' || u.id) AS studies,
+        (SELECT COUNT(*) FROM studies s WHERE s.owner_key = 'user:' || u.id AND s.status = 'done') AS verdicts,
+        (SELECT MAX(s.updated_at) FROM studies s WHERE s.owner_key = 'user:' || u.id) AS last_active
+        FROM users u ORDER BY u.created_at DESC""")]
 
 
 def link_key(db, key_hash: str, user_id: str, now=None) -> None:

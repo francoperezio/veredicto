@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 import mcp_server
-from api import auth, landing, runs, voice
+from api import auth, events, landing, runs, voice
 from api.solana import Chain, LocalChain
 from engine import commit as commitment
 from engine import ask
@@ -100,8 +100,11 @@ def key_hash_of(x_veredicto_key: str = Header("")) -> str:
 
 
 def owner_of(request: Request, key_hash: str = Depends(key_hash_of)) -> str:
-    """The caller's identity: their account when this key is signed in, else the key's hash."""
+    """The caller's identity: their account when this key is signed in, else the key's hash.
+    Where sign-in is set up, a call that changes something needs an account: anonymous keys only read."""
     u = store.user_of_key(request.app.state.db, key_hash) if key_hash else None
+    if u is None and auth.app_id() and request.method != "GET":
+        raise HTTPException(401, "sign in first: this service keeps every strategy under an account")
     return f"user:{u['id']}" if u else key_hash
 
 
@@ -143,6 +146,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
 
     app = FastAPI(title="FinDojo", lifespan=lifespan)
     app.state.db, app.state.chain, app.state.snapshot = db, chain, snap
+    app.add_middleware(events.Events, db=db)
     mcp = mcp_server.build(app)
     app.router.routes.extend(mcp_server.http_routes(mcp))
     app.include_router(auth.router(key_hash_of))

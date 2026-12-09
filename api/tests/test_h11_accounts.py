@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from api import auth
+from engine import store
 
 WALLET = "PrivyWa11et111111111111111111111111111111111"
 
@@ -54,9 +55,21 @@ def test_h11_accounts_bad_token_links_nothing(client):
     assert sign_in(client, "", "ana").status_code == 400                  # no key to link
 
 
-def test_h11_accounts_studies_follow_the_person(client):
+def test_h11_accounts_nothing_is_made_without_signing_in(client):
+    r = client.post("/api/studies", json={"title": "Nobody"}, headers=h("laptop"))
+    assert r.status_code == 401 and "sign in" in r.json()["detail"]
+    assert titles(client, "laptop") == [], "reading stays open, and there is nothing to read"
+    sign_in(client, "laptop", "ana")
+    assert client.post("/api/studies", json={"title": "Mine"}, headers=h("laptop")).status_code == 200
+    assert [u["email"] for u in store.users(client.app.state.db)] == ["ana@example.com"]
+    assert store.users(client.app.state.db)[0]["studies"] == 1
+
+
+def test_h11_accounts_studies_follow_the_person(client, monkeypatch):
+    monkeypatch.delenv("PRIVY_APP_ID")                  # studies made before sign-in was set up, by anonymous keys
     client.post("/api/studies", json={"title": "Laptop"}, headers=h("laptop"))
     client.post("/api/studies", json={"title": "Stranger"}, headers=h("stranger"))
+    monkeypatch.setenv("PRIVY_APP_ID", "app-test")
     assert client.get("/api/me", headers=h("laptop")).json() == {"user": None}
 
     r = sign_in(client, "laptop", "ana")

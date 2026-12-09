@@ -11,6 +11,7 @@ NEEDS = {"live": "COINGECKO_API_KEY", "llm": "ANTHROPIC_API_KEY", "voice": "XAI_
 
 def pytest_collection_modifyitems(config, items):
     load_env()
+    os.environ["PRIVY_APP_ID"] = ""           # empty, so a later load_env() keeps it off: tests run as the anonymous app whatever .env.local holds; the account tests set their own
     offline = bool(os.environ.get("VEREDICTO_OFFLINE"))
     for item in items:
         for marker, key in NEEDS.items():

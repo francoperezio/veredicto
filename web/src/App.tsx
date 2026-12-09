@@ -121,6 +121,7 @@ function Workspace({ first }: { first?: string }) {
           ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} signedIn={user?.name ?? user?.email ?? null} onKey={(k) => { accessKey.set(k); setKey(k); }}
               archived={archivedRows} onOpen={(id) => open(id)} onUnarchive={async (id) => { await api.archive(id, false); await loadRows(); }} />
           : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} signer={signer} first={opening} onFirst={() => setOpening(null)} />
+          : status.privy_app_id && !user ? <div className="welcome"><h1>Sign in to start</h1><p className="hint">Every strategy, verdict and paper run is kept under your account. Use the Sign in button on the left: email, Google, GitHub or a Solana wallet.</p></div>
           : <Welcome status={status} onNew={newStudy} />}
       </main>
     </div>

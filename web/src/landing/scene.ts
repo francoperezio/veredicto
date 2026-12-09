@@ -1,11 +1,11 @@
 // The landing's WebGPU scene, built on vgpu. One canvas, one device, one frame chain:
-//   compute (embers) → HDR scene with depth (floor, 72k bars, placebo mound, light curtain, embers)
+//   HDR scene with depth (floor, 16 files of candles, a travelling line under each, light curtain)
 //   → bloom (bright pass, half and quarter resolution blurs) → composite (ACES, vignette, fade).
 // The page drives it with the scroll (`setScroll`, in screens) and the pointer; `dive` flies the camera
 // into the landscape and fades to the app's background before the app opens.
 // ponytail: one fixed scene for four sections; a scene per section only if they need different data.
 import {
-  clock, compute, draw, effect, frameLoop, geometry, init, sampler, storage, surface, target,
+  clock, draw, effect, frameLoop, geometry, init, sampler, surface, target,
   type FrameLoopHandle, type Gpu, type Target,
 } from "vgpu";
 import { group, perspective, viewMatrices } from "vgpu/scene";
@@ -13,10 +13,8 @@ import barsWgsl from "./bars.wgsl";
 import blurWgsl from "./blur.wgsl";
 import brightWgsl from "./bright.wgsl";
 import compositeWgsl from "./composite.wgsl";
-import embersSimWgsl from "./embers-sim.wgsl";
-import embersWgsl from "./embers.wgsl";
 import floorWgsl from "./floor.wgsl";
-import placebosWgsl from "./placebos.wgsl";
+import linesWgsl from "./lines.wgsl";
 import { smooth, stages } from "./stages";
 
 export interface LandingData {
@@ -35,10 +33,9 @@ export interface SceneHandle {
   dispose(): void;
 }
 
-const COLS = 90, DX = 0.14, DZ = 0.026;
+const COLS = 90, DX = 0.14, ROWS = 16;      // ROWS and the spacing between them also live in bars.wgsl and lines.wgsl
 const CUT = Math.round(COLS * 0.7);
 const CUT_X = (CUT - COLS / 2) * DX - DX / 2;
-const EMBERS = 24576;
 const HDR = "rgba16float" as const;
 const CLEAR = [0, 0, 0, 1] as const;
 const ADD = { color: { src: "one", dst: "one" }, alpha: { src: "one", dst: "one" } } as const;
@@ -58,44 +55,29 @@ function box(): Float32Array<ArrayBuffer> {
   return new Float32Array(out);
 }
 
-/** Bars with something to show (a pool that existed and traded), and where each dead pool went quiet. */
-function landscape(d: LandingData, rowStep: number) {
+/** The pools drawn: the ones that traded on most days, dead ones in their real share, in order of birth.
+ *  `cells` is one candle per traded step; `lines` is where each pool's line starts and ends (a dead pool's ends where it died). */
+function landscape(d: LandingData) {
   const rows = d.dead.length;
-  const cells: number[] = [];
-  const graves: number[] = [];
-  for (let r = 0; r < rows; r += rowStep) {
-    let last = -1;
+  const days = (r: number) => { let n = 0; for (let c = 0; c < d.steps; c++) n += d.heights[r * d.steps + c] > 0 ? 1 : 0; return n; };
+  const busiest = (dead: number, n: number) => [...Array(rows).keys()].filter((r) => d.dead[r] === dead).sort((a, b) => days(b) - days(a) || a - b).slice(0, n);
+  const nDead = Math.max(1, Math.round(ROWS * d.dead.reduce((a, b) => a + b, 0) / rows));
+  const picked = [...busiest(1, nDead), ...busiest(0, ROWS - nDead)].sort((a, b) => a - b);
+  const cells: number[] = [], lines: number[] = [];
+  const x = (c: number) => (c - COLS / 2) * DX;
+  picked.forEach((r, k) => {
+    let first = -1, last = -1, before = 0;
     for (let c = 0; c < d.steps; c++) {
       const h = d.heights[r * d.steps + c];
       if (h === 0) continue;
-      cells.push(c, r, h / 255, d.dead[r]);
+      cells.push(c, k, h / 255, d.dead[r] + (h >= before ? 2 : 0));
+      before = h;
+      if (first < 0) first = c;
       last = c;
     }
-    if (d.dead[r] && last >= 0) graves.push((last - COLS / 2) * DX, (r - rows / 2) * DZ, 0, 0);
-  }
-  return { cells: new Float32Array(cells), graves: new Float32Array(graves.length ? graves : [0, 0, 0, 0]) };
-}
-
-/** The placebo mound: each placebo a cube stacked in its Sharpe bin; the rule a needle; the bar to clear a slab. */
-function mound(d: LandingData) {
-  const all = [...d.placebo_sharpes, d.sharpe, d.placebo_threshold];
-  const lo = Math.min(...all), hi = Math.max(...all);
-  const SHIFT = 2.6;   // the mound sits right of centre, clear of the text
-  const x = (s: number) => ((s - lo) / (hi - lo || 1) - 0.5) * 9 + SHIFT;
-  const BINS = 44, S = 0.13;
-  const fill = new Array(BINS).fill(0);
-  const out: number[] = [];
-  let seed = 1;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (const s of d.placebo_sharpes) {
-    const b = Math.min(BINS - 1, Math.floor(((s - lo) / (hi - lo || 1)) * BINS));
-    const j = fill[b]++;
-    const lane = (j % 7) - 3, level = Math.floor(j / 7);
-    out.push(((b + 0.5) / BINS - 0.5) * 9 + SHIFT, level * S, lane * S, 0, S * 0.82, S * 0.82, S * 0.82, rnd());
-  }
-  out.push(x(d.sharpe), 0, 0, 1, 0.14, 2.8, 0.14, 0.95);
-  out.push(x(d.placebo_threshold), 0, 0, 2, 0.035, 2.6, 1.6, 0.9);
-  return new Float32Array(out);
+    if (first >= 0) lines.push(x(first) - DX, d.dead[r] ? x(last) + DX : x(COLS) + 6, k, d.dead[r]);
+  });
+  return { cells: new Float32Array(cells), lines: new Float32Array(lines) };
 }
 
 function camera(eye: number[], at: number[], aspect: number) {
@@ -109,7 +91,7 @@ function camera(eye: number[], at: number[], aspect: number) {
 type Shot = { at: [number, number, number]; yaw: number; pitch: number; dist: number };
 const SHOTS: Shot[] = [
   { at: [0, 0.5, 0], yaw: 0.78, pitch: 0.42, dist: 16 },
-  { at: [-1.2, 0.4, 0], yaw: 0.25, pitch: 0.32, dist: 12.5 },
+  { at: [-1.2, 0.4, 0], yaw: 0.25, pitch: 0.4, dist: 16 },
   { at: [CUT_X, 0.9, 0], yaw: -1.05, pitch: 0.26, dist: 11 },
   { at: [1.2, 1.0, 0], yaw: 0.05, pitch: 0.22, dist: 10.5 },
 ];
@@ -125,7 +107,7 @@ export async function startScene(canvas: HTMLCanvasElement, data: LandingData): 
     const samp = sampler(gpu, { minFilter: "linear", magFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
     const cube = box();
 
-    const land = landscape(data, phone ? 2 : 1);
+    const land = landscape(data);
     const bars = draw(gpu, {
       shader: barsWgsl, label: "bars",
       geometry: geometry(gpu, {
@@ -135,32 +117,18 @@ export async function startScene(canvas: HTMLCanvasElement, data: LandingData): 
         ],
       }),
     });
-    const placebo = mound(data);
-    const placebos = draw(gpu, {
-      shader: placebosWgsl, label: "placebos",
+    const lines = draw(gpu, {
+      shader: linesWgsl, label: "lines",
       geometry: geometry(gpu, {
         buffers: [
           { data: cube.buffer, stride: 24, attributes: { local_position: "float32x3", local_normal: "float32x3" } },
-          { data: placebo.buffer as ArrayBuffer, stride: 32, stepMode: "instance", attributes: { i_pos: "float32x4", i_size: "float32x4" } },
+          { data: land.lines.buffer as ArrayBuffer, stride: 16, stepMode: "instance", attributes: { i_line: "float32x4" } },
         ],
       }),
     });
     const floor = draw(gpu, { shader: floorWgsl, label: "floor", vertices: 6, entry: { vertex: "vs_floor", fragment: "fs_floor" } });
     const curtain = draw(gpu, { shader: floorWgsl, label: "curtain", vertices: 6, blend: ADD, depth: { write: false },
                                entry: { vertex: "vs_curtain", fragment: "fs_curtain" } });
-
-    const particles = storage(gpu, EMBERS * 32, "read-write");
-    const seed = new Float32Array(EMBERS * 8);
-    for (let i = 0; i < EMBERS; i++) seed[i * 8 + 3] = Math.random() * 4;   // staggered lives: no first-frame burst
-    particles.write(seed);
-    const graves = storage(gpu, land.graves.byteLength, "read");
-    graves.write(land.graves);
-    const sim = compute(gpu, embersSimWgsl, {
-      label: "embers-sim",
-      set: { particles, graves, sim: { time: 0, dt: 0, split: 0, survive: 1, vanish: 0, cutX: CUT_X, count: EMBERS, graves: land.graves.length / 4 } },
-    });
-    const embers = draw(gpu, { shader: embersWgsl, label: "embers", vertices: 6, instances: EMBERS, blend: ADD, depth: { write: false },
-                              set: { drawn: particles } });
 
     const bright = effect(gpu, brightWgsl, { label: "bright", set: { samp, bright: { threshold: 0.55, smoothing: 0.6 } } });
     const blurs = [[1, 0, 1.4], [0, 1, 1.4], [1, 0, 2.4], [0, 1, 2.4]].map(([x, y, r], i) =>
@@ -191,16 +159,14 @@ export async function startScene(canvas: HTMLCanvasElement, data: LandingData): 
     const unResize = out.onResize(sized);
 
     const view0 = new Float32Array(16);
-    bars.set({ scene: { viewProjection: view0, time: 0, grow: 0, survive: 1, split: 0, cut: CUT, vanish: 0, pad0: 0, pad1: 0 } });
+    for (const d of [bars, lines]) d.set({ scene: { viewProjection: view0, time: 0, grow: 0, survive: 1, split: 0, cut: CUT, vanish: 0, pad0: 0, pad1: 0 } });
     floor.set({ scene: { viewProjection: view0, time: 0, grow: 0, survive: 1, split: 0, cutX: CUT_X, vanish: 0, pad0: 0, pad1: 0 } });
     curtain.set({ scene: { viewProjection: view0, time: 0, grow: 0, survive: 1, split: 0, cutX: CUT_X, vanish: 0, pad0: 0, pad1: 0 } });
-    placebos.set({ scene: { viewProjection: view0, time: 0, appear: 0, pad0: 0, pad1: 0 } });
-    embers.set({ view: { viewProjection: view0, right: [1, 0, 0], size: 0.035, up: [0, 1, 0], fade: 1, survive: 1, vanish: 0, pad0: 0, pad1: 0 } });
 
     // Compile every pipeline before the first frame: the scene appears whole, without a hitch.
     await Promise.all([
-      bars.compile(t!.scene), placebos.compile(t!.scene), floor.compile(t!.scene), curtain.compile(t!.scene),
-      embers.compile(t!.scene), sim.compile(), bright.compile(t!.near[0]),
+      bars.compile(t!.scene), lines.compile(t!.scene), floor.compile(t!.scene), curtain.compile(t!.scene),
+      bright.compile(t!.near[0]),
       ...blurs.map((b, i) => b.compile(i < 2 ? t!.near[0] : t!.far[0])), composite.compile(out),
     ]);
 
@@ -246,25 +212,19 @@ export async function startScene(canvas: HTMLCanvasElement, data: LandingData): 
       const [w, h] = out.size;
       const eye = [at[0] + dist * Math.cos(pitch) * Math.sin(yaw), at[1] + dist * Math.sin(pitch), at[2] + dist * Math.cos(pitch) * Math.cos(yaw)];
       const cam = camera(eye, at, w / Math.max(h, 1));
-      const v = cam.view;
 
       const common = { viewProjection: cam.viewProjection, time: now, grow: intro, survive: st.survive, split: st.split, vanish: st.vanish };
       bars.set({ scene: common });
+      lines.set({ scene: common });
       floor.set({ scene: common });
       curtain.set({ scene: common });
-      placebos.set({ scene: { viewProjection: cam.viewProjection, time: now, appear: st.appear } });
-      sim.set({ sim: { time: now, dt, split: st.split, survive: st.survive, vanish: st.vanish } });
-      embers.set({ view: { viewProjection: cam.viewProjection, right: [v[0], v[4], v[8]], up: [v[1], v[5], v[9]],
-                           fade: intro, survive: st.survive, vanish: st.vanish } });
-      composite.set({ params: { fade, time: now } });
+      composite.set({ params: { fade: Math.max(fade, st.appear), time: now } });   // the last screen is text alone: the scene fades out
 
-      frame.computePass((p) => p.dispatch(sim, Math.ceil(EMBERS / 64)));
       frame.pass({ target: t.scene, clear: CLEAR }, (p) => {
         p.draw(floor);
+        p.draw(lines);
         p.draw(bars);
-        if (st.appear > 0) p.draw(placebos);
         p.draw(curtain);
-        p.draw(embers);
       });
       frame.pass({ target: t.near[0], clear: CLEAR }, (p) => p.draw(bright));
       frame.pass({ target: t.near[1], clear: CLEAR }, (p) => p.draw(blurs[0]));

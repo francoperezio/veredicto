@@ -78,7 +78,7 @@ function Block({ cluster, user, onUser, onSigner }: Omit<Props, "appId">) {
   );
   return (
     <div className="account signin">
-      <small>Sign in to keep your strategies on every device.</small>
+      <small>Sign in to create and test strategies.</small>
       {failed
         ? <><small className="error" role="alert">Could not sign in: {failed}</small><button onClick={signOut}>Start over</button></>
         : <button id="sign-in" disabled={!ready || authenticated} onClick={() => login()}>{authenticated ? "Signing in…" : "Sign in"}</button>}

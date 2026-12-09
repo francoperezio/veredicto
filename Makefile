@@ -26,6 +26,14 @@ serve: web
 clean-run:
 	sh scripts/clean_run.sh
 
+# what people did on the hosted service: calls per action and what they typed (DAYS=30 for a longer window)
+events:
+	@uv run --env-file .env.vercel.local python -m scripts.events $(DAYS)
+
+# who signed in on the hosted service, with their studies and verdicts
+users:
+	@uv run --env-file .env.vercel.local python -m scripts.users
+
 contrast:
 	uv run --with gs-quant pytest engine/vendor/tests -m contrast
 

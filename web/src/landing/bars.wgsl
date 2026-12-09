@@ -1,6 +1,7 @@
-// The volume landscape: one bar per pool and two-day step, 800 x 90 = 72,000 instanced boxes.
-// x is time (180 days, left to right), z is the pool (sorted by birth, so new pools form a front),
-// height is the log of real traded volume. Dead pools are red; the scroll sinks them, lights the
+// The candles: 16 pools, each a single file of 90 boxes, one per two-day step.
+// x is time (180 days, left to right), z is the pool (in order of birth),
+// height is the log of real traded volume. A candle is green when volume rose from the one before and red
+// when it fell; dead pools are faded. Every 5 seconds the candles beat twice in their own colour. The scroll sinks the dead pools, lights the
 // 70/30 cut and finally drops the whole field. Output is HDR: the bloom pass picks up the bright tips.
 
 struct Scene {
@@ -17,14 +18,14 @@ struct Scene {
 @group(0) @binding(0) var<uniform> scene: Scene;
 
 const COLS: f32 = 90.0;
-const ROWS: f32 = 800.0;
+const ROWS: f32 = 16.0;
 const DX: f32 = 0.14;
-const DZ: f32 = 0.026;
+const DZ: f32 = 1.1;
 
 struct VertexIn {
   @location(0) local_position: vec3f,  // unit box: x and z in -0.5..0.5, y in 0..1
   @location(1) local_normal: vec3f,
-  @location(2) i_cell: vec4f,          // column, row, height 0..1, dead 0 or 1
+  @location(2) i_cell: vec4f,          // column, row, height 0..1, dead (0 or 1) + 2 if volume rose
 }
 
 struct VertexOut {
@@ -39,30 +40,34 @@ struct VertexOut {
   var out: VertexOut;
   let col = input.i_cell.x;
   let row = input.i_cell.y;
-  let dead = input.i_cell.w;
+  let up = step(1.5, input.i_cell.w);
+  let dead = input.i_cell.w - 2.0 * up;
   let after = step(scene.cut, col);
 
   let wave = smoothstep(0.0, 1.0, clamp(scene.grow * 1.7 - col / COLS * 0.7, 0.0, 1.0));
   let sunk = dead * (1.0 - scene.survive);
-  var h = pow(input.i_cell.z, 1.7) * 3.4 * wave * (1.0 - sunk) * (1.0 - scene.vanish);
-  h = h + sin(scene.time * 1.3 + col * 0.21 + row * 0.05) * 0.03 * h;
+  var h = pow(input.i_cell.z, 1.7) * 2.0 * wave * (1.0 - sunk) * (1.0 - scene.vanish);
+  h = h + sin(scene.time * 1.3 + col * 0.21 + row * 0.9) * 0.03 * h;
   if (h < 0.004) {
     out.position = vec4f(2.0, 2.0, 2.0, 1.0);   // nothing to draw: the pool did not exist or traded nothing
     return out;
   }
-  let base = vec3f((col - COLS * 0.5) * DX, -sunk * 0.6 - scene.vanish * 2.5, (row - ROWS * 0.5) * DZ);
-  let world = base + input.local_position * vec3f(DX * 0.78, h, DZ * 0.8);
+  let base = vec3f((col - COLS * 0.5) * DX, -sunk * 0.6 - scene.vanish * 2.5, (row - ROWS * 0.5 + 0.5) * DZ);
+  let world = base + input.local_position * vec3f(DX * 0.5, h, DX * 0.5);
   out.position = scene.viewProjection * vec4f(world, 1.0);
   out.normal = input.local_normal;
 
-  let alive = mix(vec3f(0.05, 0.22, 0.95), vec3f(0.30, 0.62, 1.0), input.i_cell.z);
-  let red = mix(vec3f(0.95, 0.12, 0.10), vec3f(1.0, 0.40, 0.30), input.i_cell.z);
-  var color = mix(alive, red, dead);
+  let green = mix(vec3f(0.04, 0.55, 0.30), vec3f(0.25, 0.95, 0.55), input.i_cell.z);
+  let red = mix(vec3f(0.80, 0.10, 0.10), vec3f(1.0, 0.36, 0.30), input.i_cell.z);
+  var color = mix(mix(red, green, up), vec3f(0.22, 0.23, 0.28), dead * 0.75);
+  // A heartbeat every 5 seconds: two quick beats of the candle's own colour, rippling forward through time.
+  let t = fract(scene.time / 5.0) * 5.0 - col / COLS * 0.9 - row * 0.03;
+  let flash = (exp(-pow((t - 0.25) / 0.11, 2.0)) + 0.6 * exp(-pow((t - 0.62) / 0.13, 2.0))) * step(0.001, scene.time) * (1.0 - dead);
   let sealed = after * scene.split;
   color = mix(color, vec3f(0.06, 0.07, 0.10), sealed * 0.85);
   let edge = exp(-abs(col - scene.cut) * 1.6) * scene.split;
-  out.color = color + vec3f(0.6, 0.85, 1.0) * edge * 3.0;
-  out.glow = (0.25 + input.i_cell.z * 1.2) * (1.0 - sealed * 0.9) + dead * 0.6 * (1.0 - sunk);
+  out.color = color * (1.0 + flash * 1.3) + vec3f(0.6, 0.85, 1.0) * edge * 3.0;
+  out.glow = (0.25 + input.i_cell.z * 1.2) * (1.0 - sealed * 0.9) + flash * 0.9;
   out.top = input.local_position.y;
   return out;
 }
