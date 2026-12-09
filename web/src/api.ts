@@ -33,7 +33,7 @@ export type Report = { verdict: "holds" | "does_not_hold" | "insufficient_data";
   commitment: { commit_sha256: string; memo: string; signature: string; signer: string; signed_by_server: boolean; signed_by: string;
     slot: number; block_time: number; cluster: string; explorer_url: string; what_it_proves: string };
   study_id: string; seed: number; [k: string]: any };
-export type Message = { id: number; role: string; kind: "text" | "rule" | "proposal" | "questions" | "manual" | "note" | "exploration" | "freeze" | "report"; content: any; created_at: number };
+export type Message = { id: number; role: string; kind: "text" | "rule" | "proposal" | "questions" | "manual" | "note" | "exploration" | "freeze" | "report" | "chart"; content: any; created_at: number };
 export type Study = { id: string; title: string; status: "draft" | "frozen" | "done"; rule: Rule | null; counters: Counters;
   messages: Message[]; has_report: boolean; signature: string | null; explorer_url?: string; archived: boolean; parent_id: string | null };
 export type StudyRow = { id: string; title: string; status: string; updated_at: number; archived: boolean; preview: string };

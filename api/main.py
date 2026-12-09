@@ -18,6 +18,7 @@ import mcp_server
 from api import auth, landing, runs, voice
 from api.solana import Chain, LocalChain
 from engine import commit as commitment
+from engine import ask
 from engine import report as full_report
 from engine import analogs, charts, costs_validation, live, simulate, snapshot, store, translator, verdict
 from engine.cg import Coingecko
@@ -79,6 +80,8 @@ class VerdictIn(BaseModel):
     study_id: str
     signature: str | None = None  # omit when the server signs
 
+
+QUESTIONS_PER_HOUR = 30      # charts asked for in one study in an hour: two model calls each
 
 PROVES = ("This exact rule existed at that time, before the final period ran. "
           "It does not prove no other rules were tried: see the counters and test T4.")
@@ -280,11 +283,55 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                 out = {"status": "manual", "original_text": text, "reason": e.detail["errors"][0]["message"]}
         if out["status"] == "questions":
             store.add_message(db, sid, "system", "questions", {"questions": out["questions"]})
+        elif out["status"] == "unchanged" and s["rule"] and answer_question(s, text):
+            pass                                      # it was a question about the result, not an order
         elif out["status"] == "unchanged":
             store.add_message(db, sid, "system", "note", {"text": out["note"]})
         else:
             store.add_message(db, sid, "system", "manual", {"original_text": out["original_text"],
                               "reason": out.get("reason", "That could not be turned into a rule. Fill the fields.")})
+
+    def answer_question(s: dict, text: str) -> bool:
+        """A question about the study's result, answered with one chart and its captions (engine/ask.py).
+        The model fills a form and writes the captions; every number is the engine's. With a verdict the chart
+        comes from the stored report; before it, from the development run of a rule that was already explored,
+        so asking never is a free look. False when there is no model to ask."""
+        sid = s["id"]
+        if llm is None:
+            return False
+        note = lambda t: store.add_message(db, sid, "system", "note", {"text": t}) and True
+        hour_ago = int(time.time()) - 3600
+        asked = sum(m["kind"] == "chart" and m["created_at"] > hour_ago for m in store.messages(db, sid))
+        if asked >= QUESTIONS_PER_HOUR:
+            return note(f"Limit of {QUESTIONS_PER_HOUR} questions per study per hour reached. Try again later.")
+        saved = store.report_of_study(db, sid)
+        if saved is not None:
+            tables, sheet = ask.tables_of_report(saved), translator.fact_sheet(saved)
+        else:
+            rule = parse(s["rule"])
+            if rule.sha256() not in store.explored_hashes(db, sid):
+                return note("Test this rule on the development period first. A question is answered from a run that was already counted, never from a new one.")
+            lo, cut, _ = scope(rule)["_bars"]
+            prep = simulate.prepare(panel(rule.bar_seconds), rule)
+            run = simulate.run(prep, lo, cut, costs)
+            m = verdict.metrics(run)
+            tables = ask.tables_of_run(prep, lo, cut, run, names)
+            sheet = (f"Rule: {describe(rule)}\nDevelopment period only, exploratory: there is no verdict yet.\n"
+                     f"Trades: {m['trades']}. Winning trades: {translator._pct(m['win_rate'])}. Net return on capital: {translator._pct(m['period_return'])} "
+                     f"(USD {m['net_pnl_usd']:.0f}). Max drawdown: {translator._pct(m['max_drawdown'])}. Trades in dead pools: {m['trades_in_dead_pools']}.")
+        spec = None
+        form = translator.pick_view(llm, text, sheet, ask.menu(saved is not None), ask.Form)
+        try:
+            spec = ask.build(form, tables, saved) if form else None
+        except ask.Invalid:
+            pass
+        if spec is None:        # the form did not hold: the equity curve always can be drawn
+            spec = ask.build(ask.Form(catalog="G1") if saved else ask.Form(dataset="days", mark="line", x="day", y="equity_return"), tables, saved)
+        told = translator.tell(llm, text, sheet, spec, ask.facts(spec))
+        told_story = ask.story(told["headline"] if told else "", told["beats"] if told else [], spec)
+        spec.pop("values", None)                      # the raw sample of a histogram: its bins are enough to draw it
+        store.add_message(db, sid, "system", "chart", {"question": text, "chart": spec, **told_story, "source": "model" if told else "template"})
+        return True
 
     @app.post("/api/studies/{sid}/messages")
     def post_message(sid: str, body: MessageIn, owner: str = Depends(owner_of)):
@@ -300,7 +347,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         elif body.kind == "text" and body.text and body.text.strip():
             open_rule = parse_or_422(body.rule).model_dump(by_alias=True) if body.rule else None   # before anything is stored
             store.add_message(db, sid, "user", "text", {"text": body.text.strip()})
-            if s["status"] == "draft":
+            asked = s["rule"] and (s["status"] != "draft" or "?" in body.text)     # a draft takes words as orders unless they ask
+            if not (asked and answer_question(s, body.text.strip())) and s["status"] == "draft":
                 answer_text(s, body.text.strip(), open_rule)
         else:
             raise HTTPException(422, {"errors": [{"field": "kind", "message": "send a text or a rule"}]})

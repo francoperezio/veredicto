@@ -184,7 +184,7 @@ def client_from_env():
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return None
     import anthropic
-    return anthropic.Anthropic()
+    return anthropic.Anthropic(timeout=45)      # a stalled request must not hang the chat: the caller falls back
 
 
 def _ask(client, system: str, user: str, schema):
@@ -419,3 +419,65 @@ def pick_chart(client, text: str, catalog: dict) -> dict:
         score = {k: len(want & _words(v["title"] + " " + v["look_for"])) for k, v in catalog.items()}
         near = sorted(catalog, key=lambda k: -score[k])[:3]
     return {"chart": None, "nearest": near}
+
+
+# --- a question answered with a chart (engine/ask.py) ----------------------------------------------
+
+class Beat(BaseModel):
+    text: str             # one short sentence, no figures of its own
+    focus: str            # a key of the chart's facts, or "all"
+
+
+class Story(BaseModel):
+    headline: str
+    beats: list[Beat]
+
+
+VIEW_PROMPT = """You choose the one chart that best answers a question about the result of a trading-rule backtest. You fill a form; the server draws the chart from its own numbers. You never compute, estimate or state a number.
+
+{menu}
+
+Either set `catalog` to the id of a ready-made chart (and `by` to "hour" or "weekday" for A2), or leave `catalog` empty and describe a chart from fields:
+- mark "bars": `x` is a cat field, or a num field (it is cut into four buckets); the bar is `agg` of `y`. agg is one of sum, mean, median, count, win_rate. With count, leave `y` empty.
+- mark "line": `x` is a time field. On `days`, `y` is the series. On `trades`, the line is `agg` of `y` per day of entry; `cumulative` true makes it a running total; `split` set to a cat field draws one line per value.
+- mark "scatter": `x` and `y` are num fields of the same table.
+- mark "hist": the distribution of the num field `x`.
+Prefer the chart that shows the cause the person is asking about over a general one. Use a ready-made chart when it is exactly that; otherwise build one from fields. `title`: 3 to 7 words in the person's language, no figures.
+
+What is known about this result:
+{sheet}"""
+
+STORY_PROMPT = """You write the captions of an animated chart that answers a question about a trading-rule backtest. The chart is already drawn. The captions play one after another while the chart highlights what each one points at.
+
+Return a `headline` (at most 10 words: the answer to the question, as this chart shows it) and 2 to 4 `beats`. Each beat is one sentence of at most 14 words, in the language of the question, and has a `focus`: the key of the fact it talks about, copied from the list, or "all". The value of that fact is drawn next to it by the server, so do not repeat it. Order the beats so they build the answer: what to look at first, then what it means.
+
+Write no figures unless you copy them exactly as written in the facts or in the sheet. Do not compute, round or compare numbers into new ones. Give no advice: do not propose rules, changes or values.
+
+Chart: {title}. {look_for}
+Facts on the chart (key | what it is):
+{facts}
+
+What is known about this result:
+{sheet}"""
+
+
+def pick_view(client, question: str, sheet: str, menu: str, form):
+    """The form for the chart that answers `question`, or None. `form` is engine.ask.Form."""
+    return _twice(lambda: _ask(client, VIEW_PROMPT.format(menu=menu, sheet=sheet), question, form)) if client else None
+
+
+def tell(client, question: str, sheet: str, chart: dict, facts: list[dict]) -> dict | None:
+    """{"headline", "beats": [{"text", "focus"}]} for a chart, or None. A caption with a figure that is not in
+    the facts or the sheet is dropped whole, the same rule as the explanation."""
+    if client is None:
+        return None
+    listing = "\n".join(f"{f['key']} | {f['says']}" for f in facts) or "(none)"
+    allowed = numbers(sheet) | numbers(listing) | numbers(chart["title"])
+
+    def attempt():
+        s = _ask(client, STORY_PROMPT.format(title=chart["title"], look_for=chart["look_for"], facts=listing, sheet=sheet), question, Story)
+        if s is None or not s.beats or not numbers(s.headline + " " + " ".join(b.text for b in s.beats)) <= allowed:
+            return None
+        return {"headline": s.headline, "beats": [b.model_dump() for b in s.beats]}
+
+    return _twice(attempt)

@@ -612,3 +612,20 @@ img, svg[role=img], figure { animation: fade 500ms ease-out both; }
   .runs-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .runs-dot { animation: none !important; } }
+
+/* --- a question answered with a chart that plays in a loop (Motion.tsx) --- */
+.chart.motion { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: var(--s5); margin: 0; }
+.chart.motion h3 { color: var(--ink); font-size: 1.25rem; margin: 0 0 var(--s1); text-wrap: balance; }
+.chart.motion figcaption .unit { margin: 0; display: block; }
+.chart.motion svg { margin-top: var(--s3); }
+.chart.motion .tag rect { fill: var(--ink); } .chart.motion .tag text { fill: #111; font-size: 12px; font-weight: 600; }
+.chart.motion .spark { filter: drop-shadow(0 0 5px var(--ink)); }
+.chart.motion .beat { min-height: 3.2em; font-size: 1.05rem; margin: var(--s3) 0 var(--s2); text-wrap: balance; }
+.chart.motion .word { display: inline-block; white-space: pre; animation: word-in .42s cubic-bezier(.2, .8, .2, 1) both; }
+.chart.motion .steps { display: flex; gap: var(--s1); align-items: center; }
+.chart.motion .steps i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.chart.motion .steps b { display: block; height: 100%; background: var(--ink); }
+.chart.motion .steps button { margin-left: var(--s2); color: var(--muted); font-size: .85rem; }
+.chart.motion .beats { padding-left: 1.2rem; margin: var(--s3) 0 0; }
+@keyframes word-in { from { opacity: 0; transform: translateY(.55em); } }
+@media (prefers-reduced-motion: reduce) { .chart.motion .word { animation: none; } }

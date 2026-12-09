@@ -3,16 +3,16 @@ import { api } from "./api";
 import { usd } from "./cards";
 
 // One renderer per chart kind. The data comes ready from the server (engine/charts.py), the same spec the PNG and the CSV use.
-const W = 720, H = 280, L = 58, R = 12, T = 12, B = 30;
-const COLORS = ["#ececf0", "#4d8dff", "#8b8b93", "#e5a83b", "#a78bfa", "#3fb37f"], DASH = ["", "6 3", "2 3", "", "6 3", "2 3"];
-const GOOD = "#3fb37f", BAD = "#ef5b5b";
+export const W = 720, H = 280, L = 58, R = 12, T = 12, B = 30;
+export const COLORS = ["#ececf0", "#4d8dff", "#8b8b93", "#e5a83b", "#a78bfa", "#3fb37f"], DASH = ["", "6 3", "2 3", "", "6 3", "2 3"];
+export const GOOD = "#3fb37f", BAD = "#ef5b5b";
 
-const tick = (s: any, v: number) => (s.format === "pct" ? `${(v * 100).toFixed(Math.abs(v) < 0.1 && v !== 0 ? 1 : 0)}%` : s.format === "usd" ? usd(v) : String(Number(v.toPrecision(3))));
-const dateOf = (ts: number) => new Date(ts * 1000).toISOString().slice(5, 10);
-const range = (vals: number[]) => { const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); return hi > lo ? [lo, hi] : [lo, lo + 1]; };
-const scale = (lo: number, hi: number, a: number, b: number) => (v: number) => a + ((v - lo) / (hi - lo || 1)) * (b - a);
+export const tick = (s: any, v: number) => (s.format === "pct" ? `${(v * 100).toFixed(Math.abs(v) < 0.1 && v !== 0 ? 1 : 0)}%` : s.format === "usd" ? usd(v) : String(Number(v.toPrecision(3))));
+export const dateOf = (ts: number) => new Date(ts * 1000).toISOString().slice(5, 10);
+export const range = (vals: number[]) => { const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); return hi > lo ? [lo, hi] : [lo, lo + 1]; };
+export const scale = (lo: number, hi: number, a: number, b: number) => (v: number) => a + ((v - lo) / (hi - lo || 1)) * (b - a);
 
-function Axes({ s, lo, hi, y, xLabels }: { s: any; lo: number; hi: number; y: (v: number) => number; xLabels?: [number, string][] }) {
+export function Axes({ s, lo, hi, y, xLabels }: { s: any; lo: number; hi: number; y: (v: number) => number; xLabels?: [number, string][] }) {
   const ticks = [0, 1, 2, 3, 4].map((i) => lo + ((hi - lo) * i) / 4);
   return (
     <g className="axes">

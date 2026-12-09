@@ -11,7 +11,7 @@ Built for the Long Tail hackathon (CoinGecko API + Superteam), Trading & Financi
 3. **Costs in plain sight.** Pool fee, price impact, network cost and forced liquidations are reported one by one, and the impact model is checked against real trades.
 4. **A verdict, not a number.** "Holds", "does not hold" or "not enough data", from six tests (T1 to T6): uncertainty of the result, costs doubled, one bar of delay, random-timing placebos tightened by the number of rules you tried, dead pools, and two benchmarks.
 
-Each strategy is a chat: you say the rule in words or by voice, see it as fields, try it, freeze it and read the report in the same thread. Around that: a full report with charts G1 to G7, a gallery of eleven more charts, a second mode (Settings › Analogies) that looks up the past stretches that resemble a pool today, and an MCP server so an agent can do the same walk.
+Each strategy is a chat: you say the rule in words or by voice, see it as fields, try it, freeze it and read the report in the same thread. Ask a question about the result in that same chat ("where do the losses come from?") and the answer is one chart that plays in a loop with short captions: a language model picks the chart by filling a typed form and writes the captions, the engine draws it from its own numbers, and a caption that carries a figure of its own is dropped. Around that: a full report with charts G1 to G7, a gallery of eleven more charts, a second mode (Settings › Analogies) that looks up the past stretches that resemble a pool today, and an MCP server so an agent can do the same walk.
 
 ## Screenshots
 

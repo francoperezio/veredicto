@@ -103,6 +103,35 @@ def losing_streak(trades: list) -> dict:
     return best
 
 
+def pool_rows(prep: Prepared, lo: int, hi: int, trades: list, names: dict | None = None) -> list[dict]:
+    """Every pool with bars in [lo, hi): its volume there and the rule's result in it."""
+    pnl, count = {}, {}
+    for tr in trades:
+        pnl[tr.pool] = pnl.get(tr.pool, 0.0) + tr.net_pnl
+        count[tr.pool] = count.get(tr.pool, 0) + 1
+    pools = []
+    for k, p in enumerate(prep.pools):
+        a, b = max(lo - p.start, 0), min(hi - p.start, len(p))
+        if b > a:
+            pools.append({"address": p.address, "name": (names or {}).get(p.address, ""), "dex": p.dex,
+                          "volume_usd": float(p.volume[a:b].sum()), "net_pnl_usd": float(pnl.get(p.address, 0.0)),
+                          "trades": count.get(p.address, 0), "dead": bool(prep.dead[k])})
+    return pools
+
+
+def trade_rows(prep: Prepared, trades: list) -> list[tuple]:
+    """Each trade as (row, pool series, bar of the signal in it). The row adds what only the panel knows:
+    the pool's age and its 24h volume at the signal."""
+    panel = prep.panel
+    where = {p.address: (k, p) for k, p in enumerate(prep.pools)}
+    out = []
+    for x in trades:
+        k, p = where[x.pool]
+        i = int((x.signal_ts - panel.t0) // panel.bar_seconds) - p.start
+        out.append(({**asdict(x), "pool_age_hours": i * panel.bar_seconds / 3600, "pool_volume_24h_usd": float(prep.volume_24h[k][i])}, p, i))
+    return out
+
+
 def detail(prep: Prepared, lo: int, hi: int, real: Result, tests: list[dict], band: np.ndarray, placebo_sharpes: list[float],
            usd_rate: float, names: dict | None = None, sol: pd.DataFrame | None = None, cost_quality: dict | None = None) -> dict:
     """Sections 3 to 11 and the chart data, from the final run `real` and its tests."""
@@ -121,17 +150,7 @@ def detail(prep: Prepared, lo: int, hi: int, real: Result, tests: list[dict], ba
                       "buy_and_hold": float(bh[i]), "usd": usd_rate * (i + 1) / 365} for i, e in enumerate(ends)]}
 
     # G2: every pool in scope, sized by its volume in the period and coloured by the rule's result in it
-    pnl, count = {}, {}
-    for tr in trades:
-        pnl[tr.pool] = pnl.get(tr.pool, 0.0) + tr.net_pnl
-        count[tr.pool] = count.get(tr.pool, 0) + 1
-    pools = []
-    for k, p in enumerate(prep.pools):
-        a, b = max(lo - p.start, 0), min(hi - p.start, len(p))
-        if b > a:
-            pools.append({"address": p.address, "name": (names or {}).get(p.address, ""), "dex": p.dex,
-                          "volume_usd": float(p.volume[a:b].sum()), "net_pnl_usd": float(pnl.get(p.address, 0.0)),
-                          "trades": count.get(p.address, 0), "dead": bool(prep.dead[k])})
+    pools = pool_rows(prep, lo, hi, trades, names)
     g2 = {"pools": pools, "pools_in_scope": len(pools), "net_pnl_usd": real.net_pnl}
 
     g3 = {"placebo_sharpes": [float(s) for s in placebo_sharpes], "real_sharpe": t["T4"]["sharpe"],
@@ -175,12 +194,9 @@ def detail(prep: Prepared, lo: int, hi: int, real: Result, tests: list[dict], ba
             extra["beta_sol"] = float(eco.beta(both.iloc[:, 0], both.iloc[:, 1]).iloc[-1])
 
     # what the gallery needs and only the panel knows: the pool's state at each signal and the price around it (X4)
-    where = {p.address: (k, p) for k, p in enumerate(prep.pools)}
     rows, windows = [], []
-    for x in trades:
-        k, p = where[x.pool]
-        i = int((x.signal_ts - panel.t0) // panel.bar_seconds) - p.start
-        rows.append({**asdict(x), "pool_age_hours": i * panel.bar_seconds / 3600, "pool_volume_24h_usd": float(prep.volume_24h[k][i])})
+    for row, p, i in trade_rows(prep, trades):
+        rows.append(row)
         offsets, values = x4.event_window(p.close, i, EVENT_WINDOW)
         windows.append((offsets, values / p.close[i] - 1))
     event_study = {"window_bars": EVENT_WINDOW, "events": len(windows), "points": x4.average_path(windows, EVENT_WINDOW)}

@@ -271,7 +271,7 @@ def preview(kind: str | None, c: dict) -> str:
         return f"Verdict: {VERDICT_WORDS.get(c['verdict'], c['verdict'])}"
     if kind == "questions":
         return c["questions"][0]["question"] if c.get("questions") else "A few questions"
-    return c.get("text") or c.get("plain_text") or c.get("reason") or c.get("original_text") or kind
+    return c.get("text") or c.get("headline") or c.get("plain_text") or c.get("reason") or c.get("original_text") or kind
 
 
 def list_studies(db, owner: str = "", archived: bool = False) -> list[dict]:

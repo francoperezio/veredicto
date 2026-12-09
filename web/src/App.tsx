@@ -1,4 +1,5 @@
 import { FormEvent, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { MotionChart } from "./Motion";
 import { Arrow } from "./ui";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
@@ -240,7 +241,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   const draft = study.status === "draft";
   const showEditor = draft && (editing !== null || !study.rule);
 
-  const send = (t: string) => run(status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving",
+  const send = (t: string) => run(status.translator && study.rule && (!draft || t.includes("?")) ? "Finding the chart that shows it" : status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving",
     async () => {
       // With the editor open, the words are an order on the rule in it: the editor stays and reopens on the answer.
       const base = status.translator && editing !== null && !blank.current ? open.current : null;
@@ -273,6 +274,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
     switch (msg.kind) {
       case "text": return <p className="bubble">{msg.content.text}</p>;
       case "proposal": return <p className="hint">{msg.content.changed?.length ? "Your order as a change to the rule" : "Your words as a rule"}: {msg.content.plain_text} {msg.id === last?.id && draft ? "Review it below and confirm." : ""}</p>;
+      case "chart": return <MotionChart a={msg.content} />;
       case "note": return <p className="card note">{msg.content.text}</p>;
       case "manual": return <p className="card note">{msg.content.reason}</p>;
       case "questions": return (
@@ -333,7 +335,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   const composer = (
     <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus={study.messages.length === 0} color={colorOf(study.id)} arriving={!empty && fromStart.current}
       onSubmit={() => send(text.trim())} onFields={() => { blank.current = !study.rule; setEditing(study.rule ?? blankRule(status)); }} fieldsLabel={study.rule ? "Edit the fields" : "Fill the fields"}
-      placeholder={!status.translator ? `Add a note to ${study.title}` : editing !== null && !blank.current ? "Change this rule in words or by voice: set the stop to 5" : study.rule ? "Change it in words: set the stop to 5" : "Describe your rule: when to buy, when to sell"} />
+      placeholder={!status.translator ? `Add a note to ${study.title}` : editing !== null && !blank.current ? "Change this rule in words or by voice: set the stop to 5" : study.rule ? "Change it in words, or ask: where do the losses come from?" : "Describe your rule: when to buy, when to sell"} />
   );
 
   return (
@@ -396,6 +398,10 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       {notice && <p className="error" role="alert">{notice}</p>}
 
       {draft && !empty && composer}
+      {!draft && status.translator && (
+        <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} color={colorOf(study.id)}
+          onSubmit={() => send(text.trim())} placeholder={report ? "Ask about this result: where do the losses come from?" : "Ask about this rule on the development period"} />
+      )}
       <div ref={end} />
     </div>
   );
