@@ -102,7 +102,7 @@ export default function Landing({ onOpen }: { onOpen: (first?: string) => void }
           <h2>Most backtests tell you what you want to hear.</h2>
           <p>They leave out the {meta.dead_pools} pools that died, ignore real costs and let you retry until something looks good. In the example rule, {deadShare}% of the losses came from those pools.</p>
           <p className="lp-count"><span>{inTest}</span> pools in the test</p>
-          <p className="lp-legend">Each row is one pool; each candle, two days of its real trading volume: <b className="green">green</b> when it rose, <b className="red">red</b> when it fell. Faded rows are pools that died.</p>
+          <p className="lp-legend">Each row is one pool and its real trading volume in two-day steps, each drawn as a different chart (bars, candles, a line, an area, dots): <b className="green">green</b> when it rose, <b className="red">red</b> when it fell. Faded rows are pools that died.</p>
         </section>
 
         <section className="lp-screen lp-app">
@@ -125,8 +125,8 @@ export default function Landing({ onOpen }: { onOpen: (first?: string) => void }
         </section>
 
         <section className="lp-screen lp-last">
-          <h2>The check every trading idea passes before it gets capital.</h2>
-          <p>Today: {fmt(meta.pools)} Solana pools, {fmt(meta.candles)} hourly candles, {meta.placebo_sharpes.length} placebos per rule. Next: any DEX pool, any strategy, for people and for agents.</p>
+          <h2>Test your rule before the market does.</h2>
+          <p>Say it in a sentence. Get the verdict in minutes.</p>
           <OpenApp big />
         </section>
       </main>

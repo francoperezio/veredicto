@@ -153,3 +153,6 @@
 .lp-last { align-items: center; text-align: center; margin-inline: auto; }
 .lp-last p { margin-inline: auto; }
 .lp-last .lp-cta { align-self: center; }
+.lp-last h2 { font-size: clamp(2.8rem, 6.5vw, 5.2rem); line-height: 1.02; max-width: 14ch; }
+.lp-last p { font-size: 1.25rem; }
+.lp-last .lp-cta { font-size: 1.15rem; padding: 1em 1.8em; }

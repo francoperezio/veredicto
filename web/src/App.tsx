@@ -226,7 +226,8 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   }, [last?.id]);
 
   useEffect(() => { if (study.has_report) api.report(study.id).then(setReport); }, [study.id, study.has_report]);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [study.messages.length, report, editing]);
+  // A new entry puts the start of the last message at the top, so it reads from its first line.
+  useEffect(() => { (Array.from(end.current?.parentElement?.querySelectorAll(":scope > .msg") ?? []).at(-1) ?? end.current)?.scrollIntoView({ block: "start" }); }, [study.messages.length, pending, report, editing]);
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label); setNotice(null);

@@ -82,6 +82,7 @@ button.chip:hover { border-color: #4a4a50; }
 .thread-head .tools { position: absolute; right: 0; display: flex; gap: var(--s1); }
 .thread-head .tools button { background: none; color: var(--muted); }
 .state { display: flex; gap: var(--s3); align-items: center; justify-content: center; flex-wrap: wrap; margin: 0; min-width: 0; }
+.msg { scroll-margin-top: 4.5rem; }   /* clears the sticky thread head */
 .msg.user { align-self: flex-end; max-width: 80%; }
 .bubble { background: var(--raised); color: var(--ink); padding: .65rem 1rem; border-radius: 18px 18px 4px 18px; margin: 0; border: 1px solid #333338; }
 

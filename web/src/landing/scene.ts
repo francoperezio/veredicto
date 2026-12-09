@@ -1,5 +1,5 @@
 // The landing's WebGPU scene, built on vgpu. One canvas, one device, one frame chain:
-//   HDR scene with depth (floor, 16 files of candles, a travelling line under each, light curtain)
+//   HDR scene with depth (floor, 16 pools, each a different chart, a travelling line under each, light curtain)
 //   → bloom (bright pass, half and quarter resolution blurs) → composite (ACES, vignette, fade).
 // The page drives it with the scroll (`setScroll`, in screens) and the pointer; `dive` flies the camera
 // into the landscape and fades to the app's background before the app opens.
@@ -34,6 +34,7 @@ export interface SceneHandle {
 }
 
 const COLS = 90, DX = 0.14, ROWS = 16;      // ROWS and the spacing between them also live in bars.wgsl and lines.wgsl
+const KINDS = 5, WICK = 5;                  // a chart per row: 0 bars, 1 candles, 2 line, 3 area, 4 dots (bars.wgsl draws them)
 const CUT = Math.round(COLS * 0.7);
 const CUT_X = (CUT - COLS / 2) * DX - DX / 2;
 const HDR = "rgba16float" as const;
@@ -56,7 +57,7 @@ function box(): Float32Array<ArrayBuffer> {
 }
 
 /** The pools drawn: the ones that traded on most days, dead ones in their real share, in order of birth.
- *  `cells` is one candle per traded step; `lines` is where each pool's line starts and ends (a dead pool's ends where it died). */
+ *  Each row is a different chart of the same volume series. `cells` is one mark per traded step (two vec4s); `lines` is where each pool's line starts and ends (a dead pool's ends where it died). */
 function landscape(d: LandingData) {
   const rows = d.dead.length;
   const days = (r: number) => { let n = 0; for (let c = 0; c < d.steps; c++) n += d.heights[r * d.steps + c] > 0 ? 1 : 0; return n; };
@@ -66,16 +67,18 @@ function landscape(d: LandingData) {
   const cells: number[] = [], lines: number[] = [];
   const x = (c: number) => (c - COLS / 2) * DX;
   picked.forEach((r, k) => {
-    let first = -1, last = -1, before = 0;
-    for (let c = 0; c < d.steps; c++) {
-      const h = d.heights[r * d.steps + c];
-      if (h === 0) continue;
-      cells.push(c, k, h / 255, d.dead[r] + (h >= before ? 2 : 0));
-      before = h;
-      if (first < 0) first = c;
-      last = c;
-    }
-    if (first >= 0) lines.push(x(first) - DX, d.dead[r] ? x(last) + DX : x(COLS) + 6, k, d.dead[r]);
+    const kind = k % KINDS;
+    const traded: [number, number][] = [];
+    for (let c = 0; c < d.steps; c++) { const h = d.heights[r * d.steps + c]; if (h > 0) traded.push([c, h / 255]); }
+    traded.forEach(([c, h], i) => {
+      const [pc, ph] = traded[i - 1] ?? [c, h];
+      const nh = (traded[i + 1] ?? [c, h])[1];
+      const flags = d.dead[r] + (h >= ph ? 2 : 0);
+      cells.push(c, k, h, flags, ph, kind, c - pc, 0);
+      // A candle's wick: the range of the step before, this one and the next.
+      if (kind === 1) cells.push(c, k, h, flags, Math.min(ph, h, nh), WICK, Math.max(ph, h, nh), 0);
+    });
+    if (traded.length) lines.push(x(traded[0][0]) - DX, d.dead[r] ? x(traded[traded.length - 1][0]) + DX : x(COLS) + 6, k, d.dead[r]);
   });
   return { cells: new Float32Array(cells), lines: new Float32Array(lines) };
 }
@@ -113,7 +116,7 @@ export async function startScene(canvas: HTMLCanvasElement, data: LandingData): 
       geometry: geometry(gpu, {
         buffers: [
           { data: cube.buffer, stride: 24, attributes: { local_position: "float32x3", local_normal: "float32x3" } },
-          { data: land.cells.buffer as ArrayBuffer, stride: 16, stepMode: "instance", attributes: { i_cell: "float32x4" } },
+          { data: land.cells.buffer as ArrayBuffer, stride: 32, stepMode: "instance", attributes: { i_cell: "float32x4", i_more: "float32x4" } },
         ],
       }),
     });

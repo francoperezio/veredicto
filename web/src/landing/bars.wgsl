@@ -1,8 +1,10 @@
-// The candles: 16 pools, each a single file of 90 boxes, one per two-day step.
-// x is time (180 days, left to right), z is the pool (in order of birth),
-// height is the log of real traded volume. A candle is green when volume rose from the one before and red
-// when it fell; dead pools are faded. Every 5 seconds the candles beat twice in their own colour. The scroll sinks the dead pools, lights the
-// 70/30 cut and finally drops the whole field. Output is HDR: the bloom pass picks up the bright tips.
+// The charts: 16 pools, each a single file of up to 90 marks, one per two-day step.
+// x is time (180 days, left to right), z is the pool (in order of birth), height is the log of real traded
+// volume. Each row draws that same series as a different chart: bars, candles (previous step to this one,
+// wick = range of the three steps around it), a line, an area, dots. A mark is green when volume rose from
+// the one before and red when it fell; dead pools are faded. Every 5 seconds the marks beat twice in their
+// own colour. The scroll sinks the dead pools, lights the 70/30 cut and finally drops the whole field.
+// Output is HDR: the bloom pass picks up the bright tips.
 
 struct Scene {
   viewProjection: mat4x4f,
@@ -26,7 +28,11 @@ struct VertexIn {
   @location(0) local_position: vec3f,  // unit box: x and z in -0.5..0.5, y in 0..1
   @location(1) local_normal: vec3f,
   @location(2) i_cell: vec4f,          // column, row, height 0..1, dead (0 or 1) + 2 if volume rose
+  @location(3) i_more: vec4f,          // previous height, kind, columns back to the previous step, unused
+                                       // (a wick, kind 5: low, 5, high)
 }
+
+fn tall(v: f32) -> f32 { return pow(v, 1.7) * 2.0; }
 
 struct VertexOut {
   @builtin(position) position: vec4f,
@@ -46,14 +52,32 @@ struct VertexOut {
 
   let wave = smoothstep(0.0, 1.0, clamp(scene.grow * 1.7 - col / COLS * 0.7, 0.0, 1.0));
   let sunk = dead * (1.0 - scene.survive);
-  var h = pow(input.i_cell.z, 1.7) * 2.0 * wave * (1.0 - sunk) * (1.0 - scene.vanish);
-  h = h + sin(scene.time * 1.3 + col * 0.21 + row * 0.9) * 0.03 * h;
+  var s = wave * (1.0 - sunk) * (1.0 - scene.vanish);
+  s = s + sin(scene.time * 1.3 + col * 0.21 + row * 0.9) * 0.03 * s;
+  let h = tall(input.i_cell.z) * s;
   if (h < 0.004) {
     out.position = vec4f(2.0, 2.0, 2.0, 1.0);   // nothing to draw: the pool did not exist or traded nothing
     return out;
   }
   let base = vec3f((col - COLS * 0.5) * DX, -sunk * 0.6 - scene.vanish * 2.5, (row - ROWS * 0.5 + 0.5) * DZ);
-  let world = base + input.local_position * vec3f(DX * 0.5, h, DX * 0.5);
+  let p = input.local_position;
+  let kind = u32(input.i_more.y + 0.5);
+  // Two-day volume moves little from step to step, so a candle stretches its move 2.5 times around its close to be readable.
+  let candle = kind == 1u || kind == 5u;
+  let stretch = select(1.0, 2.5, candle);
+  let a = max(h + (tall(input.i_more.x) * s - h) * stretch, 0.0);   // previous step (a wick: its low)
+  let u = p.x + 0.5;                            // line and area run from the previous step (0) to this one (1)
+  let between = mix(a, h, u);
+  let back = (u - 1.0) * input.i_more.z * DX;
+  var off = vec3f(p.x * DX * 0.5, p.y * h, p.z * DX * 0.5);                                         // bar
+  if (kind == 1u) {                                                                                 // candle body
+    let lo = min(a, h);
+    off = vec3f(p.x * DX * 0.62, lo + p.y * max(abs(h - a), 0.04), p.z * DX * 0.62);
+  } else if (kind == 2u) { off = vec3f(back, between + (p.y - 0.5) * 0.07, p.z * 0.12);             // line
+  } else if (kind == 3u) { off = vec3f(back, p.y * between, p.z * DX * 0.4);                        // area
+  } else if (kind == 4u) { off = vec3f(p.x * DX * 0.6, h + (p.y - 0.5) * DX * 0.6, p.z * DX * 0.6); // dot
+  } else if (kind == 5u) { off = vec3f(p.x * DX * 0.12, a + p.y * (h + (tall(input.i_more.z) * s - h) * stretch - a), p.z * DX * 0.12); }  // wick
+  let world = base + off;
   out.position = scene.viewProjection * vec4f(world, 1.0);
   out.normal = input.local_normal;
 
