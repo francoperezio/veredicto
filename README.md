@@ -7,7 +7,7 @@ Built for the Long Tail hackathon (CoinGecko API + Superteam), Trading & Financi
 ## What it does
 
 1. **No survivorship bias.** A rule is tested on the pools that existed at each moment, dead ones included. The report shows the result with and without them.
-2. **No tuning after the fact.** You explore on the older 70% of the history, as often as you like, and every run is counted. Then you freeze the rule: its fingerprint goes into a Solana Memo transaction you sign. Only then does the rule run, once, on the final 30% it never saw.
+2. **No tuning after the fact.** You explore on the older 70% of the history, as often as you like, and every run is counted. Opening a new study does not reset the count: the rules an account already froze on the same final period count too. Then you freeze the rule: its fingerprint goes into a Solana Memo transaction you sign. Only then does the rule run, once, on the final 30% it never saw.
 3. **Costs in plain sight.** Pool fee, price impact, network cost and forced liquidations are reported one by one, and the impact model is checked against real trades.
 4. **A verdict, not a number.** "Holds", "does not hold" or "not enough data", from six tests (T1 to T6): uncertainty of the result, costs doubled, one bar of delay, random-timing placebos tightened by the number of rules you tried, dead pools, and two benchmarks.
 
@@ -120,7 +120,7 @@ Each milestone of the spec has criteria, and each criterion has tests named afte
 | H4 | Development/final split, tests T1 to T6, verdict | done |
 | H5 | Rule schema, API, chat | done |
 | H6 | On-chain commitment and public verification | done with the server wallet on devnet; signing in Phantom still to be checked by hand |
-| H7 | Text and voice to rule, edit by order, explain the verdict | done: 20 of 20 test sentences (English and Spanish) |
+| H7 | Text and voice to rule, edit by order, explain the verdict | done: 20 of 20 test sentences (English and Spanish); 16 of 20 gave the same rule in each of 5 runs (`python -m engine.translator.evaluate --repeats 5`), the rest differed in `>` against `>=` or in whether the timeframe was stated |
 | H8 | Cost model checked against real trades, full report with charts G1 to G7 and exports | done: the impact model overestimates real impact by 75% on 1,444 trades |
 | H9 | Gallery A1 to A11, event study, charts asked for in words | done |
 | H10 | Historical analogies against random stretches, 12 real cases | done; session with a real trader pending |

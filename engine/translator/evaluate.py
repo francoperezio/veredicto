@@ -1,9 +1,12 @@
 """Score the translator on the test sentences.
 
-    python -m engine.translator.evaluate [--model claude-haiku-5-5]
+    python -m engine.translator.evaluate [--model claude-haiku-5-5] [--repeats 5]
 
 A sentence counts when every field it mentions comes back with the expected value and every field it does
 not mention is listed as an assumption. Pass mark: 18 of 20.
+
+--repeats K also translates each sentence K times and counts the sentences that gave the same rule every time
+(the name aside: it is a free-text title). The model is not deterministic; this says how much that shows.
 """
 import argparse
 import json
@@ -54,6 +57,25 @@ def problems(case: dict, out: dict) -> list[str]:
     return bad
 
 
+def fingerprint(out: dict) -> str:
+    """What a translation came to, the rule's name left out: two outputs with the same fingerprint test the same rule."""
+    if out["status"] != "rule":
+        return json.dumps({k: v for k, v in out.items() if k != "original_text"}, sort_keys=True)
+    return json.dumps({k: v for k, v in out["rule"].items() if k != "name"}, sort_keys=True)
+
+
+def repeatability(client, repeats: int, verbose=True) -> tuple[int, int]:
+    """-> (sentences that gave one and the same rule in every one of `repeats` translations, sentences)."""
+    cases = json.loads(PHRASES.read_text())
+    with ThreadPoolExecutor(5) as pool:
+        prints = list(pool.map(lambda c: {fingerprint(tr.translate(client, c["text"], PERIOD)) for _ in range(repeats)}, cases))
+    if verbose:
+        for i, (case, seen) in enumerate(zip(cases, prints), 1):
+            if len(seen) > 1:
+                print(f"{i:2d} {len(seen)} different rules in {repeats} runs: {case['text'][:70]}")
+    return sum(len(seen) == 1 for seen in prints), len(cases)
+
+
 def run(client=None, verbose=True) -> tuple[int, int]:
     client = client or tr.client_from_env()
     cases = json.loads(PHRASES.read_text())
@@ -73,10 +95,14 @@ def run(client=None, verbose=True) -> tuple[int, int]:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--model")
+    ap.add_argument("--repeats", type=int, default=0)
     a = ap.parse_args()
     load_env()
     if a.model:
         tr.MODEL = a.model
     ok, n = run()
     print(f"{ok} of {n} sentences correct · model {tr.MODEL} · prompt {tr.PROMPT_VERSION} · pass mark {PASS_MARK}")
+    if a.repeats > 1:
+        same, n = repeatability(tr.client_from_env(), a.repeats)
+        print(f"{same} of {n} sentences gave the same rule in all {a.repeats} runs")
     sys.exit(0 if ok >= PASS_MARK else 1)

@@ -109,7 +109,7 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
 
       <section id="s-attempts">
         <SectionHeader title="Attempts" meta="counted since the study started" />
-        <p className="counters">Exploratory runs before freezing: <strong>{r.exploratory_runs}</strong> · Different rules tried (N): <strong>{r.rules_tried}</strong></p>
+        <p className="counters">Exploratory runs before freezing: <strong>{r.exploratory_runs}</strong> · Different rules tried (N): <strong>{r.rules_tried}</strong>{r.rules_judged_before > 0 && <> · of which frozen earlier by this account on the same final period: <strong>{r.rules_judged_before}</strong></>}</p>
         <p className="hint">{r.attempts.note}</p>
         {r.final_period_reuse && <p id="reuse" className="badge warn" style={{ textTransform: "none" }}>{r.final_period_reuse.note}</p>}
       </section>

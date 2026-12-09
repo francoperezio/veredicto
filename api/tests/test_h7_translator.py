@@ -54,6 +54,13 @@ def test_h7_1_sentence_becomes_card(fake_llm, db_path, chain):
     assert card["rule"]["original_text"] == SENTENCE and card["rule"]["exit"]["take_profit_pct"] == 15
     assert len(card["rule"]["assumptions"]) >= 10
     assert s["rule"] is None, "a proposal is not the study's rule until the person confirms it"
+    assert card["translator"] == {"model": tr.MODEL, "prompt": tr.PROMPT_VERSION}, "the card names what translated it"
+
+
+def test_h7_1_repeatability_ignores_the_title_and_sees_a_changed_field():
+    rule = lambda d: {"status": "rule", "rule": tr.build(d, SENTENCE, PERIOD)}     # noqa: E731
+    assert evaluate.fingerprint(rule(DRAFT)) == evaluate.fingerprint(rule(DRAFT.model_copy(update={"title": "Volume spike"})))
+    assert evaluate.fingerprint(rule(DRAFT)) != evaluate.fingerprint(rule(DRAFT.model_copy(update={"stop_loss_pct": 9})))
 
 
 def test_h7_1_every_unstated_field_is_an_assumption():

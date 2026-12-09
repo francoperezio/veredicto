@@ -334,6 +334,17 @@ def counters(db, sid: str, frozen_rule_sha256: str | None = None) -> dict:
     return {"runs": runs, "rules_tried": len(hashes), "limit_per_hour": EXPLORATIONS_PER_HOUR}
 
 
+def judged_before(db, sid: str, snapshot: str) -> list[str]:
+    """Rules the owner of this study already froze on this snapshot in other studies, minus the ones this
+    study counts itself. Each one had its look at the same final period, so T4 counts them too."""
+    owner = db.execute("SELECT owner_key FROM studies WHERE id = ?", (sid,)).fetchone()[0]
+    if not owner:      # ponytail: no key, no identity; a fresh anonymous key also starts at zero, only an account closes that
+        return []
+    rows = db.execute("SELECT commit_json FROM studies WHERE owner_key = ? AND id != ? AND commit_json IS NOT NULL", (owner, sid)).fetchall()
+    commits = [json.loads(r[0]) for r in rows]
+    return sorted({c["rule_sha256"] for c in commits if c["snapshot"] == snapshot} - set(explored_hashes(db, sid)))
+
+
 def freeze(db, sid: str, commit: dict, commit_sha256: str, signer: str | None, signed_by_server: bool, cluster: str,
            now=None) -> None:
     """Lock the rule and store what is about to be signed. From here on the rule cannot change."""

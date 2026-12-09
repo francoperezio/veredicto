@@ -39,6 +39,7 @@ LIMITATIONS = [
     "The universe is the set of pools the data source lists today for the 10 DEX ids, including dead ones; a pool the source never listed is missing.",
     "A pool that goes silent for 7 days with an open position is liquidated at zero.",
     "Failed transactions, priority fees above the fixed network cost and MEV are not modelled.",
+    "Test T4 raises its bar for up to 20 rules tried; past that the bar stays where it is.",
     "One period and one data source: holding here does not guarantee future results.",
 ]
 

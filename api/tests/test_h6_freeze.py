@@ -41,6 +41,26 @@ def test_h6_1_freeze_card_commits_rule_snapshot_and_attempts(client, study, exam
     assert _freeze(client, study)["commit_sha256"] == card["commit_sha256"], "freezing again returns the same card"
 
 
+def test_h6_1_rules_the_owner_froze_before_count_in_n(client, chain, example):
+    """A new study does not reset N: what the same key already froze on this final period is counted, another key's is not."""
+    def frozen(key, stop):
+        h = {"X-Veredicto-Key": key}
+        sid = client.post("/api/studies", json={"title": "s"}, headers=h).json()["id"]
+        example["exit"]["stop_loss_pct"] = stop
+        client.post(f"/api/studies/{sid}/messages", json={"kind": "rule", "rule": example}, headers=h)
+        card = client.post("/api/rules/freeze", json={"study_id": sid, "wallet": USER_WALLET}, headers=h).json()
+        return sid, card, h
+
+    assert frozen("mine", 5)[1]["commit"]["attempt_n"] == 1
+    assert frozen("mine", 5)[1]["commit"]["attempt_n"] == 1, "the same rule again is still one rule"
+    sid, card, h = frozen("mine", 6)
+    assert card["commit"]["attempt_n"] == 2
+    assert frozen("theirs", 7)[1]["commit"]["attempt_n"] == 1
+    chain.put("sig", card["memo"])
+    r = client.post("/api/rules/verdict", json={"study_id": sid, "signature": "sig"}, headers=h).json()
+    assert r["rules_judged_before"] == 1 and r["rules_tried"] == 2 and "already frozen 1 other rule" in r["final_period_reuse"]["note"]
+
+
 def test_h6_1_server_fallback_is_labelled(client, study):
     card = _freeze(client, study, wallet=None)
     assert card["signed_by_server"] and card["signer"] == SERVER_WALLET

@@ -273,7 +273,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             out = translator.translate(llm, said, {"from": verdict._iso(snap.start_ts)[:10], "to": verdict._iso(snap.end_ts)[:10]})
         if out["status"] == "rule":
             try:
-                store.add_message(db, sid, "system", "proposal", {**rule_card(parse(out["rule"])), "changed": out.get("changed", [])})
+                store.add_message(db, sid, "system", "proposal", {**rule_card(parse(out["rule"])), "changed": out.get("changed", []),
+                                                               "translator": {"model": translator.MODEL, "prompt": translator.PROMPT_VERSION}})
                 return
             except HTTPException as e:
                 out = {"status": "manual", "original_text": text, "reason": e.detail["errors"][0]["message"]}
@@ -358,7 +359,8 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         signer = chain.server_address() if by_server else body.wallet
         if signer is None:
             raise HTTPException(503, "no wallet given and the server has no fallback wallet configured")
-        n = store.counters(db, s["id"], rule.sha256())["rules_tried"]
+        # N: the rules tried in this study, plus the ones this owner already had judged on the same final period
+        n = store.counters(db, s["id"], rule.sha256())["rules_tried"] + len(set(store.judged_before(db, s["id"], snap.id)) - {rule.sha256()})
         c = commitment.build(rule.sha256(), snap.id, engine_id, sc["final"]["from"], sc["final"]["to"],
                              seed=int(rule.sha256()[:8], 16), attempt_n=n, explored=store.explored_hashes(db, s["id"]))
         store.freeze(db, s["id"], c, commitment.sha256(c), signer, by_server, chain.cluster)
@@ -406,7 +408,11 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         counters = store.counters(db, s["id"], rule.sha256())
 
         parent = store.get_study(db, s["parent_id"]) if s["parent_id"] else None
+        judged_before = max(c["attempt_n"] - counters["rules_tried"], 0)    # fixed at the freeze, it is inside the commitment
         reuse = None
+        if judged_before:
+            reuse = {"note": f"This account had already frozen {judged_before} other rule{'s' if judged_before > 1 else ''} on this same final period. "
+                             "They count in N, so test T4 asks more of this one."}
         if parent and store.report_of_study(db, parent["id"]) is not None:
             reuse = {"parent_study": parent["id"], "parent_title": parent["title"],
                      "note": "The final period of this data was already judged in the study this one was duplicated from. This verdict is not independent of that one."}
@@ -418,7 +424,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
                                    costs=costs, names=names, sol=snap.sol, cost_quality=quality)
             report = {"version": "report.v2", "study_id": s["id"], "rule": s["rule"], "rule_sha256": rule.sha256(),
                       "plain_text": describe(rule), "snapshot": snap.id, "engine": c["engine"], "seed": c["seed"],
-                      "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"], "final_period_reuse": reuse,
+                      "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"], "rules_judged_before": judged_before, "final_period_reuse": reuse,
                       "commitment": {"commit": c, "commit_sha256": s["commit_sha256"], "memo": expected,
                                      "signature": signature, "signer": s["signer"], "signed_by_server": s["signed_by_server"],
                                      "signed_by": ("offline demo, not written to Solana" if s["cluster"] == "offline" else
