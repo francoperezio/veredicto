@@ -1,5 +1,13 @@
 // Shared pieces, shapes taken from the Starr kit; colours come only from the tokens in style.css.
 import { ReactNode } from "react";
+import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
+
+// The app's two button looks on tinted glass. The only place that knows their colours.
+const LOOK = { primary: "bg-[var(--accent)] text-white", default: "bg-[var(--raised)] text-[var(--ink)]" } as const;
+export function Button({ variant = "default", className = "", ...rest }: GlassButtonProps & { variant?: keyof typeof LOOK }) {
+  return <GlassButton material="tinted" className={`${LOOK[variant]} ${className}`} {...rest} />;
+}
+
 
 export function Topbar({ crumbs, note, action }: { crumbs: { label: string; href?: string }[]; note?: string; action?: ReactNode }) {
   return (

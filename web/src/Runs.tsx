@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, DataStatus, Report, Run, RunDetail, Study, api, serverNow } from "./api";
 import { pct, short } from "./cards";
-import { Tabs } from "./ui";
+import { Tabs, Button } from "./ui";
 
 // Paper runs of a study: a pill in the thread header and the panel it opens. Real prices (or a labelled replay), simulated money.
 const DURATIONS = [["24", "24 h"], ["72", "3 d"], ["168", "7 d"]] as const;
@@ -88,7 +88,7 @@ function Current({ run, busy, onStop }: { run: Run; busy: boolean; onStop: () =>
       <Trades d={d} limit={5} none="No trades yet. The rule is checked each time a bar closes." />
       <RuleUsed d={d} />
       {/* ponytail: no confirm step, the money is simulated; add one if stopping by mistake becomes a complaint */}
-      <button type="button" id="run-stop" disabled={busy} onClick={onStop}>Stop run</button>
+      <Button type="button" id="run-stop" disabled={busy} onClick={onStop}>Stop run</Button>
     </div>
   );
 }
@@ -179,7 +179,7 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
             <form className="runs-start" onSubmit={(e) => { e.preventDefault(); act(() => api.startRun(study.id, Number(hours))); }}>
               <span className="runs-label">Run for</span>
               <Tabs variant="pill" label="Run duration" items={DURATIONS} value={hours} onChange={setHours} />
-              <button id="run-start" className="primary" disabled={busy}>{busy ? "Starting…" : "Start run"}</button>
+              <Button type="submit" id="run-start" variant="primary" disabled={busy}>{busy ? "Starting…" : "Start run"}</Button>
               {warning && <p className="runs-warn">{warning}</p>}
             </form>
           )}

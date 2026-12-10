@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { accessKey } from "./api";
 import { pct, short, when } from "./cards";
-import { Arrow, KV, SearchField, SectionHeader, Stat, StatRow, Tabs } from "./ui";
+import { Arrow, KV, SearchField, SectionHeader, Stat, StatRow, Tabs, Button } from "./ui";
 
 type Pool = { address: string; name: string; dex: string };
 const get = async (path: string) => {
@@ -99,7 +99,7 @@ export function AnalogsPage() {
         <div className="picker__run">
           <label className="field-inline" htmlFor="as-of"><span>As of</span><input id="as-of" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <span className="hint">Empty: the pool's last bar.</span>
-          <button id="run-analogs" className={busy ? "primary loading" : "primary"} disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</button>
+          <Button type="submit" id="run-analogs" variant="primary" disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</Button>
         </div>
       </form>
 
@@ -144,7 +144,7 @@ export function AnalogsPage() {
               <SectionHeader title="G8 · Twelve real cases" meta={`one of every ${Math.round(out.counts.neighbors / 12)} neighbours, by distance`} />
               <p className="hint">Never picked by how they ended. The shaded part is the stretch that looks like yours; the rest is what came after. The dashed line is the price at the end of the stretch.</p>
               <div className="cases">{out.cases.map((c: any) => <Case key={c.rank} c={c} horizons={hs} />)}</div>
-              <div className="actions"><button id="see-all" type="button" onClick={() => setAll(!all)}>{all ? "Hide the list" : `See all ${out.counts.neighbors}`}</button> <a id="analogs-csv" className="button" href={`/api${query(out.query.pool)}&format=csv`}>Download CSV</a></div>
+              <div className="actions"><Button id="see-all" type="button" onClick={() => setAll(!all)}>{all ? "Hide the list" : `See all ${out.counts.neighbors}`}</Button> <a id="analogs-csv" className="button" href={`/api${query(out.query.pool)}&format=csv`}>Download CSV</a></div>
               {all && <div className="scroll"><table id="all-neighbors" className="data"><thead><tr><th>#</th><th>Pool</th><th>Ends</th><th>Distance</th>{hs.map((h) => <th key={h}>After {h}</th>)}<th>Died</th></tr></thead>
                 <tbody>{out.all_neighbors.map((n: any) => <tr key={n.rank}><td>{n.rank}</td><td>{n.name || short(n.pool, 4)}</td><td>{when(n.to_ts).slice(0, 16)}</td><td>{n.distance.toFixed(2)}</td>
                   {hs.map((h) => <td key={h} className={n[`return_${h}`] >= 0 ? "up" : "down"}>{pct(n[`return_${h}`])}</td>)}<td>{n.died_within_30d ? "yes" : ""}</td></tr>)}</tbody></table></div>}

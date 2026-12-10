@@ -1,4 +1,4 @@
-import { SectionHeader } from "./ui";
+import { SectionHeader, Button } from "./ui";
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "./api";
 import { Chart, ChartView } from "./Chart";
@@ -49,7 +49,7 @@ export function Gallery({ study, voice }: { study: string; voice: boolean }) {
         <div className="row">
           <input id="chart-request" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. profit by day of the week" maxLength={500} />
           {voice && mic.supported && <button type="button" id="chart-mic" aria-pressed={mic.recording} className={mic.recording ? "recording" : ""} onClick={mic.toggle}>{mic.recording ? "Stop" : "Speak"}</button>}
-          <button id="chart-ask" className={busy ? "loading" : undefined} disabled={busy || !text.trim()}>{busy ? "Looking…" : "Show"}</button>
+          <Button type="submit" id="chart-ask" disabled={busy || !text.trim()}>{busy ? "Looking…" : "Show"}</Button>
         </div>
       </form>
       {notice && <p className="error">{notice}</p>}
@@ -74,7 +74,7 @@ export function Gallery({ study, voice }: { study: string; voice: boolean }) {
             <p className="row">Group by: {["hour", "weekday"].map((b) => <button key={b} aria-pressed={(open.by ?? "hour") === b} className={(open.by ?? "hour") === b ? "current" : ""} onClick={() => setOpen({ id: "A2", by: b })}>{b === "hour" ? "hour of day" : "day of week"}</button>)}</p>
           )}
           {open.spec ? <ChartView s={open.spec} base={`/api/reports/${study}/charts/${open.id}${open.by ? `?by=${open.by}` : ""}`} /> : <Chart study={study} id={open.id} by={open.by} />}
-          <p className="row"><button id="pin" onClick={() => togglePin(key(open))}>{pins.includes(key(open)) ? "Unpin from the report" : "Pin to the report"}</button> <button onClick={() => setOpen(null)}>Close</button></p>
+          <p className="row"><Button id="pin" onClick={() => togglePin(key(open))}>{pins.includes(key(open)) ? "Unpin from the report" : "Pin to the report"}</Button> <Button onClick={() => setOpen(null)}>Close</Button></p>
         </div>
       )}
     </section>

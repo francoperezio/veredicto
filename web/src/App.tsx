@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { MotionChart } from "./Motion";
-import { Arrow } from "./ui";
+import { Arrow, Button } from "./ui";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
 import { ReportView } from "./Report";
@@ -11,6 +11,7 @@ import { Connected, connect, signMemo } from "./wallet";
 import { Avatar, colorOf } from "./Avatar";
 import { Runs } from "./Runs";
 import type { Signer } from "./account/Privy";
+import { GlassToaster } from "@/components/liquid-glass/glass-toast";
 
 // Sign-in is its own chunk, asked for only when the server names a Privy app.
 const Account = lazy(() => import("./account/Privy"));
@@ -93,6 +94,7 @@ function Workspace({ first }: { first?: string }) {
 
   return (
     <div className="layout">
+      <GlassToaster />
       <aside className={navOpen ? "open" : ""}>
         <header className="side-head">
           <span className="brand-row"><a className="to-landing" id="to-landing" href="/" aria-label="Back to the landing" title="Back to the landing">←</a><a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}><Avatar id="strategies1" size={26} />Strategies</a></span>
@@ -156,7 +158,7 @@ function Welcome({ status, onNew }: { status: DataStatus; onNew: (first?: string
   const [notice, setNotice] = useState<string | null>(null);
   if (!status.translator) return (
     <div className="thread"><Start status={status} onPick={() => {}}>
-      <button className="primary" id="welcome-new" onClick={() => onNew()}>New strategy</button>
+      <Button variant="primary" id="welcome-new" onClick={() => onNew()}>New strategy</Button>
     </Start></div>
   );
   return (
@@ -239,7 +241,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   // The chat is a record: every card keeps its buttons. Only the newest rule or run of a draft has live ones.
   const anchor = [...study.messages].reverse().find((x) => x.kind === "rule" || x.kind === "exploration");
   const live = (msg: Message) => draft && msg.id === anchor?.id && !showEditor;
-  const freezeButton = (live: boolean) => <button id={live ? "freeze" : undefined} className={live ? "primary" : undefined} disabled={!live || !!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button>;
+  const freezeButton = (live: boolean) => <Button id={live ? "freeze" : undefined} variant={live ? "primary" : "default"} disabled={!live || !!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</Button>;
   const draft = study.status === "draft";
   const showEditor = draft && (editing !== null || !study.rule);
 
@@ -284,7 +286,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           <h3>A few things to pin down</h3>
           {msg.content.questions.map((q: { question: string; options: string[] }, i: number) => (
             <div key={i}><p>{q.question}</p>
-              <div className="actions">{q.options.map((o) => <button key={o} type="button" disabled={!draft || msg.id !== last?.id} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</button>)}</div>
+              <div className="actions">{q.options.map((o) => <Button key={o} type="button" disabled={!draft || msg.id !== last?.id} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</Button>)}</div>
             </div>
           ))}
           <p className="hint">Picking an option adds it to the text box. Send it when it says what you mean.</p>
@@ -299,8 +301,8 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           )}
           {(
             <div className="actions">
-              <button id={live(msg) ? "explore" : undefined} className="primary" disabled={!live(msg) || !!busy || choosing} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</button>
-              {live(msg) ? <button id="freeze" disabled={!!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button> : freezeButton(false)}
+              <Button id={live(msg) ? "explore" : undefined} variant="primary" disabled={!live(msg) || !!busy || choosing} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</Button>
+              {live(msg) ? <Button id="freeze" disabled={!!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</Button> : freezeButton(false)}
             </div>
           )}
         </RuleCardView>
@@ -313,9 +315,9 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
         <FreezeCardView card={msg.content}>
           {(
             <div className="actions">
-              <button id={study.status === "frozen" ? "sign" : undefined} className="primary" disabled={study.status !== "frozen" || !!busy} onClick={() => signAndRun(msg.content)}>
+              <Button id={study.status === "frozen" ? "sign" : undefined} variant="primary" disabled={study.status !== "frozen" || !!busy} onClick={() => signAndRun(msg.content)}>
                 {msg.content.cluster === "offline" ? "Run the verdict (offline demo)" : msg.content.signed_by_server ? "Sign with the server wallet and run the verdict" : "Sign in your wallet and run the verdict"}
-              </button>
+              </Button>
             </div>
           )}
         </FreezeCardView>
@@ -323,7 +325,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       case "report": return report ? (
         <ReportView r={report} voice={status.voice}>
           <div className="explain">
-            <button id="explain" disabled={!!busy} onClick={async () => { setBusy("Writing the explanation"); try { setExplained(await api.explain(study.id, "")); } finally { setBusy(null); } }}>Explain this verdict in plain words</button>
+            <Button id="explain" disabled={!!busy} onClick={async () => { setBusy("Writing the explanation"); try { setExplained(await api.explain(study.id, "")); } finally { setBusy(null); } }}>Explain this verdict in plain words</Button>
             {explained && <><p id="explanation" className="plain pre">{explained.text}</p>
               <p className="hint">{explained.source === "model" ? "Written by a language model from the numbers above. It adds no numbers and gives no advice." : "Fixed text built from the numbers above."}</p></>}
           </div>
@@ -345,8 +347,8 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       {empty && (
         <Start status={status} onPick={send}>
           {status.translator ? composer : <div className="actions">
-            <button id="start-fields" className="primary" onClick={() => setEditing(exampleRule(status))}>Start from an example</button>
-            <button id="start-blank" onClick={() => { blank.current = true; setEditing(blankRule(status)); }}>Start from blank fields</button></div>}
+            <Button id="start-fields" variant="primary" onClick={() => setEditing(exampleRule(status))}>Start from an example</Button>
+            <Button id="start-blank" onClick={() => { blank.current = true; setEditing(blankRule(status)); }}>Start from blank fields</Button></div>}
         </Start>
       )}
       {!empty && <header className="thread-head">
@@ -362,8 +364,8 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
             </form>}
         {study.messages.length > 0 && <span className="tools">
           <Runs study={study} status={status} verdict={report?.verdict} />
-          <button id="duplicate" className="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
-          <button id="archive" className="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
+          <Button id="duplicate" size="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</Button>
+          <Button id="archive" size="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</Button>
         </span>}
       </header>}
       {study.messages.length > 0 && <p className="state">

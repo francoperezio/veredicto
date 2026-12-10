@@ -2,7 +2,7 @@ import { DataStatus, StudyRow } from "./api";
 import { AnalogsPage } from "./Analogs";
 import { Avatar } from "./Avatar";
 import { day } from "./cards";
-import { KV, Tabs, Topbar } from "./ui";
+import { KV, Tabs, Topbar, Button } from "./ui";
 
 export const SETTINGS_TABS = [["analogies", "Analogies"], ["data", "Data"], ["key", "Access key"], ["archived", "Archived"]] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
@@ -45,7 +45,7 @@ export function Settings({ tab, onTab, status, accessKey, signedIn, onKey, archi
             {signedIn && <p className="hint">This key is signed in as {signedIn}: in an MCP client it sees every strategy of the account.</p>}
             <form className="keyform" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("key") as string; if (v.trim()) onKey(v.trim()); }}>
               <input id="access-key" name="key" className="mono" defaultValue={accessKey} key={accessKey} aria-label="Access key" autoComplete="off" spellCheck={false} />
-              <button>Use this key</button>
+              <Button type="submit">Use this key</Button>
             </form>
           </section>
         )}
@@ -57,7 +57,7 @@ export function Settings({ tab, onTab, status, accessKey, signedIn, onKey, archi
               <div key={r.id} className="rowlink archived-row">
                 <a href={`/s/${r.id}`} onClick={(e) => { e.preventDefault(); onOpen(r.id); }}><Avatar id={r.id} size={28} /><strong>{r.title}</strong></a>
                 <span>{r.preview}</span>
-                <button type="button" className="sm" onClick={() => onUnarchive(r.id)}>Unarchive</button>
+                <Button type="button" size="sm" onClick={() => onUnarchive(r.id)}>Unarchive</Button>
               </div>
             ))}
           </section>

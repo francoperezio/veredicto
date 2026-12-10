@@ -6,6 +6,7 @@ import meteora from "./dex/meteora.svg";
 import orca from "./dex/orca.png";
 import pump from "./dex/pump.png";
 import raydium from "./dex/raydium.png";
+import { Button } from "./ui";
 
 const OPERATORS: Record<string, string> = { ">": "is above", ">=": "is at least", "<": "is below", "<=": "is at most" };
 // Labels only: the ids are what travels. An id missing here shows as it is.
@@ -141,7 +142,7 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
       {json !== null ? (
         <div>
           <textarea className="json" rows={16} value={json} onChange={(e) => setJson(e.target.value)} aria-label="Rule as JSON" />
-          <button type="button" onClick={() => { try { setRule(JSON.parse(json)); setAccepted(new Set()); setJson(null); } catch { setErrors([{ field: "rule", message: "That is not valid JSON" }]); } }}>Load this JSON</button>
+          <Button type="button" onClick={() => { try { setRule(JSON.parse(json)); setAccepted(new Set()); setJson(null); } catch { setErrors([{ field: "rule", message: "That is not valid JSON" }]); } }}>Load this JSON</Button>
         </div>
       ) : (
         <>
@@ -261,10 +262,10 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
           {card && <><p className="plain">{card.plain_text}</p><ScopeLine scope={card.scope} /></>}
           {errors.length === 0 && waiting > 0 && <p className="hint">Accept {waiting} assumption{waiting > 1 ? "s" : ""} to confirm.</p>}
         </div>
-        <button type="button" className="primary" id="confirm-rule" disabled={!canConfirm}
+        <Button type="button" variant="primary" id="confirm-rule" disabled={!canConfirm}
           onClick={async () => { setSaving(true); try { await onConfirm(rule); } catch (e) { setErrors(e instanceof ApiError && e.errors.length ? e.errors : [{ field: "rule", message: (e as Error).message }]); } finally { setSaving(false); } }}>
           Confirm rule
-        </button>
+        </Button>
       </footer>
     </section>
   );
