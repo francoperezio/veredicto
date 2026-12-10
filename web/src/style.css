@@ -23,6 +23,9 @@ code { background: var(--raised); padding: .05rem .35rem; border-radius: 5px; co
 .error { color: var(--bad); }
 .center { display: grid; place-items: center; min-height: 100vh; }
 
+/* Tailwind's reset is not loaded, so the part of it the kit relies on is given to its elements alone. */
+:where([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *) { border: 0 solid; }
+:where(button, input, select, textarea):where([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *) { background-color: transparent; font: inherit; color: inherit; padding: 0; margin: 0; border-radius: 0; }
 /* Native controls only: Liquid Glass marks its own elements with data-glass-host / data-glass-popup. */
 button:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), input:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), select:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), textarea:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)) { font: inherit; color: inherit; }
 button:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)) { border: 1px solid var(--line); background: var(--raised); min-height: var(--field-h); padding: 0 var(--s4); border-radius: 10px; cursor: pointer; }
