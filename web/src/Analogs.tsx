@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { accessKey } from "./api";
 import { pct, short, when } from "./cards";
-import { Arrow, KV, SearchField, SectionHeader, Stat, StatRow, Tabs, Button, Disclosure, DateField } from "./ui";
+import { Arrow, KV, SectionHeader, Stat, StatRow, Tabs, Button, Disclosure, DateField } from "./ui";
+import { GlassSearch, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
 
 type Pool = { address: string; name: string; dex: string };
 const get = async (path: string) => {
@@ -40,8 +41,13 @@ function Case({ c, horizons }: { c: any; horizons: number[] }) {
 }
 
 export function AnalogsPage() {
-  const [q, setQ] = useState("");
-  const [options, setOptions] = useState<Pool[]>([]);
+  const found = useRef(new Map<string, Pool>());
+  // ponytail: `get` takes no AbortSignal, so a stale request finishes and is dropped by the search itself
+  const layers = useMemo<GlassSearchLayer[]>(() => [{ value: "pools", label: "Pools", icon: <Arrow />, search: async (query) => {
+    const list: Pool[] = await get(`/pools?q=${encodeURIComponent(query)}&limit=6`);
+    list.forEach((o) => found.current.set(o.address, o));
+    return list.map((o) => ({ value: o.address, label: o.name || short(o.address, 6), description: `${o.dex} · ${short(o.address, 6)}` }));
+  } }], []);
   const [pool, setPool] = useState<Pool | null>(null);
   const [date, setDate] = useState("");
   const [out, setOut] = useState<any>(null);
@@ -56,7 +62,6 @@ export function AnalogsPage() {
     try { const o = await get(query(target.address)); setOut(o); setHorizon(String(o.params.horizons[0])); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  useEffect(() => { if (!pool) get(`/pools?q=${encodeURIComponent(q)}&limit=6`).then(setOptions).catch(() => setOptions([])); }, [q, pool]);
   useEffect(() => {
     const address = new URLSearchParams(location.search).get("pool");
     if (address) get(`/pools?q=${address}&limit=1`).then((found: Pool[]) => { if (found[0]) { setPool(found[0]); run(found[0]); } });
@@ -75,7 +80,7 @@ export function AnalogsPage() {
       </header>
 
       <form className="picker" onSubmit={(e: FormEvent) => { e.preventDefault(); if (pool) run(pool); }}>
-        <SectionHeader title="Pool" meta={`${pool ? "picked" : `${options.length} shown`} · Solana DEX pools`} />
+        <SectionHeader title="Pool" meta={`${pool ? "picked · " : ""}Solana DEX pools`} />
         {pool ? (
           <div className="rows">
             <div className="rowlink is-selected">
@@ -85,15 +90,7 @@ export function AnalogsPage() {
           </div>
         ) : (
           <>
-            <SearchField id="pool-search" value={q} onChange={setQ} placeholder="Search by name or address" label="Pool" />
-            <div className="rows options">
-              {options.map((o) => (
-                <button type="button" className="rowlink" key={o.address} onClick={() => setPool(o)}>
-                  <strong>{o.name || short(o.address, 6)}</strong><span>{o.dex}</span><span className="mono">{short(o.address, 6)}</span><Arrow />
-                </button>
-              ))}
-              {options.length === 0 && <p className="hint">No pool matches.</p>}
-            </div>
+            <GlassSearch label="Pool" placeholder="Search by name or address" className="w-full" layers={layers} empty="No pool matches." onAction={(item) => { const o = found.current.get(item.value); if (o) setPool(o); }} />
           </>
         )}
         <div className="picker__run">

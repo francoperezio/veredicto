@@ -3,6 +3,7 @@ import { ApiError, DataStatus, Report, Run, RunDetail, Study, api, serverNow } f
 import { pct, short } from "./cards";
 import { Tabs, Button, Disclosure } from "./ui";
 import { toast } from "@/components/liquid-glass/glass-toast";
+import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 
 // Paper runs of a study: a pill in the thread header and the panel it opens. Real prices (or a labelled replay), simulated money.
 const DURATIONS = [["24", "24 h"], ["72", "3 d"], ["168", "7 d"]] as const;
@@ -113,7 +114,6 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
   const [hours, setHours] = useState<Hours>("24");
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const root = useRef<HTMLSpanElement>(null), pill = useRef<HTMLButtonElement>(null);
 
   // Thread is keyed by study id, so a change of study unmounts this and every timer with it.
   const load = useCallback(() => api.runs(study.id).then(setRuns).catch(() => {}), [study.id]);
@@ -128,17 +128,6 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, [live, load]);
 
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); pill.current?.focus(); } };
-    const outside = (e: PointerEvent) => {
-      if (root.current?.contains(e.target as Node)) return;
-      if (root.current?.contains(document.activeElement)) pill.current?.focus();
-      setOpen(false);
-    };
-    document.addEventListener("keydown", key); document.addEventListener("pointerdown", outside);
-    return () => { document.removeEventListener("keydown", key); document.removeEventListener("pointerdown", outside); };
-  }, [open]);
 
   if (!feed || !runs || (!runs.length && !study.rule)) return null;
 
@@ -155,18 +144,17 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
     : verdict === "insufficient_data" ? "The verdict for this rule was “insufficient data”. The run will follow it anyway." : null;
 
   return (
-    <span className="runs" ref={root}>
-      <button type="button" id="runs-pill" ref={pill} className="sm runs-pill" aria-expanded={open} aria-controls="runs-panel" onClick={() => setOpen(!open)}
+    <GlassPopover open={open} onOpenChange={(o) => setOpen(o)}>
+      <GlassPopoverTrigger id="runs-pill" className="runs-pill"
         title={current?.feed === "replay" ? "Paper run on an offline replay of recorded prices" : "Paper runs: real prices, simulated money"}>
         {current ? <><i className="runs-dot" aria-hidden="true" /><span className="runs-wide">{current.feed === "replay" ? "Replay" : "Running"} · {money(current.balance_usd)} · </span><b className={tone(gain(current))}>{pct(gain(current))}</b></>
           : latest ? <><span className="runs-wide">Last run · </span><b className={tone(gain(latest))}>{pct(gain(latest))}</b></>
           : "Run"}
-      </button>
-      {open && (
-        <section id="runs-panel" className="runs-panel" role="dialog" aria-label="Paper runs">
+      </GlassPopoverTrigger>
+        <GlassPopoverContent className="runs-panel">
           <header>
-            <h3>Paper runs</h3>
-            <button type="button" className="ghost" onClick={() => { setOpen(false); pill.current?.focus(); }}>Close</button>
+            <GlassPopoverTitle>Paper runs</GlassPopoverTitle>
+            <GlassPopoverClose>Close</GlassPopoverClose>
           </header>
           <p className="hint">{feed === "replay"
             ? "Paper run on an offline replay: recorded prices played back as if live, simulated money. No orders are sent."
@@ -205,8 +193,7 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
               </ul>
             </div>
           )}
-        </section>
-      )}
-    </span>
+        </GlassPopoverContent>
+    </GlassPopover>
   );
 }

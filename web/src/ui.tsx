@@ -57,16 +57,6 @@ export function Tabs<T extends string>({ items, value, onChange, variant = "unde
   );
 }
 
-export function SearchField({ id, value, onChange, placeholder, label }: { id: string; value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
-  return (
-    <label className="search" htmlFor={id}>
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.6" fill="none" /><path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-      <span className="sr">{label}</span>
-      <input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoComplete="off" spellCheck={false} />
-    </label>
-  );
-}
-
 export const KV = ({ rows, id }: { rows: [ReactNode, ReactNode][]; id?: string }) => (
   <dl className="kv" id={id}>{rows.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 );

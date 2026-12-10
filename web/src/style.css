@@ -559,9 +559,9 @@ img, svg[role=img], figure { animation: fade 500ms ease-out both; }
 .runs-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: runs-pulse 1.8s ease-out infinite; }
 @keyframes runs-pulse { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } to { box-shadow: 0 0 0 7px transparent; } }
 
-.runs-panel { position: absolute; top: calc(100% + var(--s2)); right: 0; width: 400px; max-height: min(76vh, 680px); overflow: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4); text-align: left; font-size: .9rem; font-variant-numeric: tabular-nums;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgb(0 0 0 / .55); animation: pop 200ms var(--ease-out) both; transform-origin: top right; }
+.runs-panel { width: 400px; max-width: calc(100vw - 2 * var(--s4)); max-height: min(76vh, 680px); overflow: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: var(--s4); font-size: .9rem; font-variant-numeric: tabular-nums;
+  text-align: left; }
 .runs-panel > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .runs-panel h3, .runs-panel h4, .runs-panel p, .runs-panel ul, .runs-panel dl { margin: 0; }
 .runs-panel h4 { font-size: .72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
@@ -612,7 +612,7 @@ img, svg[role=img], figure { animation: fade 500ms ease-out both; }
   .thread-head .tools .runs-pill { min-height: 44px; }
   .runs-wide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* still read aloud */
   /* a sheet under the sticky header, as wide as the thread */
-  .runs-panel { top: 100%; left: 0; right: 0; width: auto; max-height: calc(100dvh - 140px); border-top: 0; border-radius: 0 0 14px 14px; transform-origin: top center; }
+
   .thread-head .tools .runs-panel button, .runs-panel .tabs--pill button { min-height: 44px; height: auto; }
   .runs-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
