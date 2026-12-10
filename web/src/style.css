@@ -83,7 +83,7 @@ button.chip:hover { border-color: #4a4a50; }
 .chip.renaming { padding-right: .35rem; border-color: var(--accent); }
 .chip.renaming input { background: none; border: 0; outline: 0; color: inherit; font: inherit; font-weight: 500; min-width: 0; width: 16rem; max-width: 100%; padding: 0; }
 .chip.renaming .check { flex: none; display: grid; place-items: center; width: 26px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 99px; background: var(--accent); color: #fff; }
-.thread-head .tools { position: absolute; right: 0; display: flex; gap: var(--s1); }
+.thread-head .tools { position: absolute; right: 0; display: flex; gap: var(--s2); }
 .thread-head .tools button { background: none; color: var(--muted); }
 .state { display: flex; gap: var(--s3); align-items: center; justify-content: center; flex-wrap: wrap; margin: 0; min-width: 0; }
 .msg { scroll-margin-top: 4.5rem; }   /* clears the sticky thread head */
