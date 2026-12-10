@@ -5,3 +5,5 @@
 @import "./style.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities);
 @custom-variant dark (&:where(.dark, .dark *));
+/* The app's root font is 15 px; the kit's sizes are in px (a 48 px row is 48 px). */
+@theme { --spacing: 4px; }

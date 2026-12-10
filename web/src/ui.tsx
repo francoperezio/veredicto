@@ -84,9 +84,9 @@ export function DateField({ id, label, value, onChange, clearable }: { id: strin
   return (
     <GlassPopover>
       <GlassPopoverTrigger id={id} aria-label={`${label}: ${value || "any"}`} className="w-full">{value || "Any"}</GlassPopoverTrigger>
-      <GlassPopoverContent>
+      <GlassPopoverContent className="!w-[30rem] !max-w-[calc(100vw-32px)] overflow-x-auto">
         <GlassPopoverTitle className="sr">{label}</GlassPopoverTitle>
-        <GlassDateReel mode="date" aria-label={label} value={value || null} onValueChange={(v) => onChange(v ?? "")} />
+        <GlassDateReel mode="date" intro={false} aria-label={label} value={value || null} onValueChange={(v) => onChange(v ?? "")} />
         {clearable && value && <button type="button" className="ghost" onClick={() => onChange("")}>Clear</button>}
       </GlassPopoverContent>
     </GlassPopover>
