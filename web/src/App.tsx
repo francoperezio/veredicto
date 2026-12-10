@@ -12,7 +12,7 @@ import { Avatar, colorOf } from "./Avatar";
 import { Runs } from "./Runs";
 import type { Signer } from "./account/Privy";
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
-import { GlassBadge } from "@/components/liquid-glass";
+import { GlassBadge, GlassCard } from "@/components/liquid-glass";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 
 // Sign-in is its own chunk, asked for only when the server names a Privy app.
@@ -421,7 +421,7 @@ function VerifyPage({ signature }: { signature: string }) {
       {error && <p className="error" role="alert">{error}</p>}
       {!v && !error && <p>Reading the transaction…</p>}
       {v && (
-        <section className={`card report ${v.match ? "holds" : "does_not_hold"}`}>
+        <GlassCard material="tinted" className={`card report ${v.match ? "holds" : "does_not_hold"}`}>
           <h2 id="verify-result">{v.match ? "Match" : "No match"}</h2>
           <p>{v.match
             ? "The fingerprint recomputed from the published rule is the one written on Solana before the final period ran."
@@ -435,7 +435,7 @@ function VerifyPage({ signature }: { signature: string }) {
             <dt>Transaction</dt><dd><a href={v.explorer_url} target="_blank" rel="noreferrer">Open in the Solana explorer</a></dd>
             <dt>Report</dt><dd><a href={`/s/${v.study_id}`}>Open the study</a></dd>
           </dl>
-        </section>
+        </GlassCard>
       )}
     </main>
   );

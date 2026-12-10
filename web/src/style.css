@@ -135,15 +135,11 @@ blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--
 .rows .field:last-child { border-bottom: 0; }
 .rows .field:has(.tip:hover, .tip:focus-visible) { z-index: 5; }
 .rows .field > small { grid-column: 2; } .rows > .error { margin: 0; text-align: right; }
-.rows input:not([type=checkbox]), .rows select, .rows .dex-picker { width: 100%; }
+.rows input:not([type=checkbox]), .rows select, .rows [data-glass-host] { width: 100%; }
 .tip { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: var(--s2); border: 1px solid var(--muted); border-radius: 50%; font: 600 .68rem/1 var(--mono); cursor: help; vertical-align: 1px; }
 .tip:hover::after, .tip:focus-visible::after { content: attr(data-tip); position: absolute; left: 0; top: calc(100% - 6px); z-index: 5; width: min(320px, 100%); padding: var(--s2) var(--s3);
   background: var(--raised); color: var(--ink); border: 1px solid #3a3a40; border-radius: 8px; font: 400 .82rem/1.4 Inter, system-ui, sans-serif; box-shadow: 0 8px 24px #0008; }
 .dex-icon { width: 20px; height: 20px; border-radius: 50%; background: var(--raised); display: inline-grid; place-items: center; font-size: .7rem; flex: none; object-fit: cover; }
-.dex-picker { position: relative; }
-.dex-picker summary { display: flex; align-items: center; gap: var(--s2); height: var(--field-h); padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; list-style: none; }
-.dex-picker summary::-webkit-details-marker { display: none; }
-.dex-picker summary::after { content: "▾"; margin-left: auto; color: var(--muted); }
 .dex-stack { display: flex; flex-direction: row; } .dex-stack .dex-icon { margin-left: -6px; box-shadow: 0 0 0 2px var(--bg); } .dex-stack .dex-icon:first-child { margin-left: 0; }
 .dex-list { max-height: 60vh; overflow-y: auto; }
 .dex-list .row { margin: 0 0 var(--s1); }
@@ -286,13 +282,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; text-deco
 .tabs--underline button { position: relative; padding: var(--s3) 0; font-size: 1rem; }
 .tabs--underline .is-active { color: var(--ink); font-weight: 600; }
 .tabs--underline .is-active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1.5px; height: 3px; background: var(--ink); border-radius: 2px; }
-.tabs--pill { gap: var(--s1); margin-bottom: var(--s3); }
-.tabs--pill button { min-width: 44px; height: 33px; padding: 0 var(--s3); border-radius: 8px; font-size: .88rem; }
-.tabs--pill .is-active, .tabs--pill .is-active:hover:not(:disabled) { background: var(--raised); color: var(--ink); font-weight: 700; }
 
-.search { display: flex; align-items: center; gap: var(--s3); height: var(--field-h); padding: 0 var(--s4); border: var(--rule) solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); cursor: text; }
-.search:focus-within { border-color: #4a4a50; }
-.search input { flex: 1; border: 0; background: none; padding: 0; outline: none; font-size: 1rem; color: var(--ink); }
 
 .kv { margin: 0; }
 .kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); }
@@ -394,7 +384,6 @@ td { font-variant-numeric: tabular-nums; }
 
 /* controls that keep their own size under the 44 px rule */
 button.round, .composer .icon, .composer .send, button.link, .thumb { min-height: 0; }
-.tabs--pill button { min-height: 36px; height: 36px; }
 .tabs--underline button { min-height: var(--field-h); }
 
 /* home and empty chat: greeting, text box, suggestions, centred (after ChatGPT's start screen) */
@@ -470,7 +459,6 @@ fieldset .rows .field:last-child .tip::after { top: auto; bottom: calc(100% - 6p
   .rows.two { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-template-columns: 1fr 1fr; column-gap: var(--s6); }
   .rows.two .field { grid-template-columns: minmax(0, 1fr) minmax(0, 150px); column-gap: var(--s3); }
   .rows.two .field:nth-child(3n) { border-bottom: 0; }
-  .rows.two .dex-picker summary { white-space: nowrap; }
   .rows.two.by2 { grid-template-rows: repeat(2, auto); }
   .rows.two.by2 .field { grid-template-columns: minmax(0, 1fr) minmax(0, 120px); }
   .rows.two.by2 .field:nth-child(3n) { border-bottom: 1px solid var(--line); } .rows.two.by2 .field:nth-child(2n) { border-bottom: 0; }
@@ -613,7 +601,7 @@ img, svg[role=img], figure { animation: fade 500ms ease-out both; }
   .runs-wide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* still read aloud */
   /* a sheet under the sticky header, as wide as the thread */
 
-  .thread-head .tools .runs-panel button, .runs-panel .tabs--pill button { min-height: 44px; height: auto; }
+  .thread-head .tools .runs-panel button { min-height: 44px; height: auto; }
   .runs-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .runs-dot { animation: none !important; } }
