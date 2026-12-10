@@ -2,7 +2,7 @@ import { DataStatus, StudyRow } from "./api";
 import { AnalogsPage } from "./Analogs";
 import { Avatar } from "./Avatar";
 import { day } from "./cards";
-import { KV, Tabs, Topbar, Button } from "./ui";
+import { KV, Tabs, Topbar, Button, Input } from "./ui";
 
 export const SETTINGS_TABS = [["analogies", "Analogies"], ["data", "Data"], ["key", "Access key"], ["archived", "Archived"]] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
@@ -44,7 +44,7 @@ export function Settings({ tab, onTab, status, accessKey, signedIn, onKey, archi
             <p className="lede">Your strategies are listed under this key. Use the same key in another browser, or in an MCP client as the header <code>X-Veredicto-Key</code>, to see them there.</p>
             {signedIn && <p className="hint">This key is signed in as {signedIn}: in an MCP client it sees every strategy of the account.</p>}
             <form className="keyform" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("key") as string; if (v.trim()) onKey(v.trim()); }}>
-              <input id="access-key" name="key" className="mono" defaultValue={accessKey} key={accessKey} aria-label="Access key" autoComplete="off" spellCheck={false} />
+              <Input id="access-key" name="key" className="flex-1" inputClassName="mono" defaultValue={accessKey} key={accessKey} aria-label="Access key" autoComplete="off" spellCheck={false} />
               <Button type="submit">Use this key</Button>
             </form>
           </section>

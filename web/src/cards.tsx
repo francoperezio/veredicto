@@ -1,5 +1,5 @@
 import { Counters, Exploration, FreezeCard, Metrics, RuleCard, Scope } from "./api";
-import { KV, Stat, StatRow } from "./ui";
+import { KV, Stat, StatRow, Disclosure } from "./ui";
 import { GlassBadge } from "@/components/liquid-glass";
 
 export const day = (iso: string) => iso.slice(0, 10);
@@ -89,7 +89,7 @@ export function FreezeCardView({ card, children }: { card: FreezeCard; children?
         ["Network", `Solana ${card.cluster}`],
         ["Estimated cost", `${card.estimated_fee_sol} SOL`],
       ]} />
-      <details><summary>What is committed</summary><pre>{JSON.stringify(card.commit, null, 2)}</pre></details>
+      <Disclosure title="What is committed"><pre>{JSON.stringify(card.commit, null, 2)}</pre></Disclosure>
       {children}
     </section>
   );

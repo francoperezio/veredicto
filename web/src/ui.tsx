@@ -1,5 +1,6 @@
 // Shared pieces, shapes taken from the Starr kit; colours come only from the tokens in style.css.
 import { ReactNode, useState } from "react";
+import { GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionList, GlassAccordionTrigger } from "@/components/liquid-glass/glass-accordion";
 import { GlassButton, GlassTabs, type GlassButtonProps } from "@/components/liquid-glass";
 import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
 import { GlassInput, type GlassInputProps } from "@/components/liquid-glass/glass-input";
@@ -101,3 +102,15 @@ export function DateField({ id, label, value, onChange, clearable }: { id: strin
     </GlassPopover>
   );
 }
+
+// One thing that opens: a title, and under it what it hides.
+export const Disclosure = ({ title, children, className = "" }: { title: ReactNode; children: ReactNode; className?: string }) => (
+  <GlassAccordion variant="tiles" collapsible className={className}>
+    <GlassAccordionList>
+      <GlassAccordionItem value="it">
+        <GlassAccordionTrigger>{title}</GlassAccordionTrigger>
+        <GlassAccordionContent>{children}</GlassAccordionContent>
+      </GlassAccordionItem>
+    </GlassAccordionList>
+  </GlassAccordion>
+);

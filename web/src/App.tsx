@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { MotionChart } from "./Motion";
-import { Arrow, Button } from "./ui";
+import { Arrow, Button, Input } from "./ui";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
 import { ReportView } from "./Report";
@@ -11,8 +11,9 @@ import { Connected, connect, signMemo } from "./wallet";
 import { Avatar, colorOf } from "./Avatar";
 import { Runs } from "./Runs";
 import type { Signer } from "./account/Privy";
-import { GlassToaster } from "@/components/liquid-glass/glass-toast";
+import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import { GlassBadge } from "@/components/liquid-glass";
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 
 // Sign-in is its own chunk, asked for only when the server names a Privy app.
 const Account = lazy(() => import("./account/Privy"));
@@ -23,6 +24,9 @@ const EXAMPLES = [
   "Buy when the price is above its 24-hour average and volume doubled. Exit after 12 hours.",
 ];
 const EXAMPLE_TEXT = "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours. USD 200 per trade, up to 5 positions.";
+
+// A failed action says so in a toast; null (the old "clear the notice") does nothing.
+const setNotice = (m: string | null) => { if (m) toast.error(m); };
 
 function exampleRule(status: DataStatus): Rule {
   const r = blankRule(status);
@@ -156,7 +160,6 @@ function Start({ status, children, onPick }: { status: DataStatus; children: Rea
 function Welcome({ status, onNew }: { status: DataStatus; onNew: (first?: string) => Promise<void> }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   if (!status.translator) return (
     <div className="thread"><Start status={status} onPick={() => {}}>
       <Button variant="primary" id="welcome-new" onClick={() => onNew()}>New strategy</Button>
@@ -168,7 +171,6 @@ function Welcome({ status, onNew }: { status: DataStatus; onNew: (first?: string
         <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus
           placeholder="Describe your rule: when to buy, when to sell" onSubmit={() => { setBusy("Opening a chat"); return onNew(text.trim()); }} />
         {busy && busy !== "Transcribing" && <Thinking label={busy} id="veredicto" color="var(--accent)" />}
-        {notice && <p className="error" role="alert">{notice}</p>}
       </Start>
     </div>
   );
@@ -201,7 +203,6 @@ function Composer({ text, setText, busy, setBusy, setNotice, voice, placeholder,
 function Thread({ study, status, refresh, go, signer, first, onFirst }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void>; signer?: Signer | null; first?: string | null; onFirst?: () => void }) {
   const [editing, setEditing] = useState<Rule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const fromStart = useRef(!!first);
@@ -355,7 +356,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           ? <button type="button" className="chip" id="rename" title="Rename" onClick={() => setTitle(study.title)}><Avatar id={study.id} size={22} /><strong>{study.title}</strong></button>
           : <form className="chip renaming" onSubmit={(e) => { e.preventDefault(); rename(); }}>
               <Avatar id={study.id} size={22} />
-              <input id="rename-input" aria-label="Strategy name" value={title} maxLength={120} autoFocus onFocus={(e) => e.target.select()}
+              <Input size="md" className="w-64" id="rename-input" aria-label="Strategy name" value={title ?? ""} maxLength={120} autoFocus onFocus={(e) => e.target.select()}
                 onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setTitle(null); }} />
               <button id="rename-save" className="check" aria-label="Save name" title="Save name">
                 <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -381,24 +382,23 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           onConfirm={async (r) => { await api.setRule(study.id, r); open.current = null; setEditing(null); setChanged([]); await refresh(); }} />
       )}
 
-      {choosing && draft && (
-        <section className="card" role="dialog" aria-label="Freeze the rule">
-          <h2>Freeze this rule</h2>
-          <p>Freezing locks the rule. Its fingerprint goes into a Solana transaction, and after that the rule runs once on the final period. You cannot edit or explore this study again.</p>
-          <div className="actions">
-            {signer && <button id="freeze-account" className="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your FinDojo wallet</button>}
-            {status.cluster !== "offline" && <button id="freeze-wallet" className={signer ? "" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</button>}
-            {status.server_wallet && <button id="freeze-server" className={status.cluster === "offline" ? "primary" : ""} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</button>}
-            <button className="ghost" disabled={!!busy} onClick={() => setChoosing(false)}>Not yet</button>
-          </div>
+      <GlassDialog open={choosing && draft} onOpenChange={(o) => { if (!o) setChoosing(false); }}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Freeze this rule</GlassDialogTitle>
+          <GlassDialogDescription>Freezing locks the rule. Its fingerprint goes into a Solana transaction, and after that the rule runs once on the final period. You cannot edit or explore this study again.</GlassDialogDescription>
           <p className="hint">{status.cluster === "offline" ? "Offline demo: the fingerprint is kept in a local file on this machine, not on Solana. The report says so."
             : `Network: Solana ${status.cluster}. Cost: about 0.000005 SOL. A report signed by the server says so.`}</p>
-        </section>
-      )}
+          <GlassDialogFooter stack>
+            {signer && <Button id="freeze-account" variant="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your FinDojo wallet</Button>}
+            {status.cluster !== "offline" && <Button id="freeze-wallet" variant={signer ? "default" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</Button>}
+            {status.server_wallet && <Button id="freeze-server" variant={status.cluster === "offline" ? "primary" : "default"} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</Button>}
+            <GlassDialogClose disabled={!!busy}>Not yet</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       {pending && !study.messages.some((m) => m.role === "user" && m.content?.text === pending) && <div className="msg user"><p className="bubble">{pending}</p></div>}
       {busy && <Thinking label={busy} id={study.id} />}
-      {notice && <p className="error" role="alert">{notice}</p>}
 
       {draft && !empty && composer}
       {!draft && status.translator && (

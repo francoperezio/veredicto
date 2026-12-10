@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { accessKey } from "./api";
 import { pct, short, when } from "./cards";
-import { Arrow, KV, SearchField, SectionHeader, Stat, StatRow, Tabs, Button } from "./ui";
+import { Arrow, KV, SearchField, SectionHeader, Stat, StatRow, Tabs, Button, Disclosure, DateField } from "./ui";
 
 type Pool = { address: string; name: string; dex: string };
 const get = async (path: string) => {
@@ -97,7 +97,7 @@ export function AnalogsPage() {
           </>
         )}
         <div className="picker__run">
-          <label className="field-inline" htmlFor="as-of"><span>As of</span><input id="as-of" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          <div className="field-inline"><span>As of</span><DateField id="as-of" label="As of" clearable value={date} onChange={setDate} /></div>
           <span className="hint">Empty: the pool's last bar.</span>
           <Button type="submit" id="run-analogs" variant="primary" disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</Button>
         </div>
@@ -116,7 +116,7 @@ export function AnalogsPage() {
             {out.status === "ok" && <Stat size="xl" label="Dead 30 days later" value={share(out.neighbors.died_within_30d)} unit={`random ${share(out.random.died_within_30d)}`} />}
           </StatRow>
           <p className="hint">{out.label}.</p>
-          <details className="how"><summary>How distance is measured</summary><code>{out.params.distance}</code></details>
+          <Disclosure className="how" title="How distance is measured"><code>{out.params.distance}</code></Disclosure>
 
           {out.status === "ok" && (<>
             <section>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, DataStatus, Report, Run, RunDetail, Study, api, serverNow } from "./api";
 import { pct, short } from "./cards";
-import { Tabs, Button } from "./ui";
+import { Tabs, Button, Disclosure } from "./ui";
+import { toast } from "@/components/liquid-glass/glass-toast";
 
 // Paper runs of a study: a pill in the thread header and the panel it opens. Real prices (or a labelled replay), simulated money.
 const DURATIONS = [["24", "24 h"], ["72", "3 d"], ["168", "7 d"]] as const;
@@ -65,7 +66,7 @@ function Trades({ d, limit, none }: { d: RunDetail | null; limit?: number; none:
   );
 }
 
-const RuleUsed = ({ d }: { d: RunDetail | null }) => (d?.plain_text ? <details className="runs-rule"><summary>Rule this run uses</summary><p>{d.plain_text}</p></details> : null);
+const RuleUsed = ({ d }: { d: RunDetail | null }) => (d?.plain_text ? <Disclosure className="runs-rule" title="Rule this run uses"><p>{d.plain_text}</p></Disclosure> : null);
 
 function Current({ run, busy, onStop }: { run: Run; busy: boolean; onStop: () => void }) {
   const d = useDetail(run), g = gain(run), now = serverNow();
@@ -111,7 +112,6 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
   const [open, setOpen] = useState(false);
   const [hours, setHours] = useState<Hours>("24");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const root = useRef<HTMLSpanElement>(null), pill = useRef<HTMLButtonElement>(null);
 
@@ -143,8 +143,8 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
   if (!feed || !runs || (!runs.length && !study.rule)) return null;
 
   const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true); setNotice(null);
-    try { await fn(); } catch (e) { setNotice(e instanceof ApiError && e.status === 403 ? OWNER_ONLY : (e as Error).message); }
+    setBusy(true);
+    try { await fn(); } catch (e) { toast.error(e instanceof ApiError && e.status === 403 ? OWNER_ONLY : (e as Error).message); }
     finally { await load(); setBusy(false); }
   };
 
@@ -183,7 +183,6 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
               {warning && <p className="runs-warn">{warning}</p>}
             </form>
           )}
-          {notice && <p className="error" role="alert">{notice}</p>}
 
           {past.length > 0 && (
             <div className="runs-history">
