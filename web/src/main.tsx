@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import "./style.css";
+import "./index.css";
 
 // The landing is its own chunk: the app never downloads vgpu or the 3D scene.
 const Landing = lazy(() => import("./landing/Landing"));

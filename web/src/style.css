@@ -23,21 +23,22 @@ code { background: var(--raised); padding: .05rem .35rem; border-radius: 5px; co
 .error { color: var(--bad); }
 .center { display: grid; place-items: center; min-height: 100vh; }
 
-button, input, select, textarea { font: inherit; color: inherit; }
-button { border: 1px solid var(--line); background: var(--raised); min-height: var(--field-h); padding: 0 var(--s4); border-radius: 10px; cursor: pointer; }
+/* Native controls only: Liquid Glass marks its own elements with data-glass-host / data-glass-popup. */
+button:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), input:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), select:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), textarea:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)) { font: inherit; color: inherit; }
+button:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)) { border: 1px solid var(--line); background: var(--raised); min-height: var(--field-h); padding: 0 var(--s4); border-radius: 10px; cursor: pointer; }
 button.sm, .button.sm { min-height: 36px; padding: 0 var(--s3); font-size: .85rem; white-space: nowrap; }
 .button { display: inline-flex; align-items: center; min-height: var(--field-h); padding: 0 var(--s4); border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--ink); text-decoration: none; }
 .button:hover { background: #2c2c31; }
-button:hover:not(:disabled) { border-color: #4a4a50; background: #2c2c31; }
-button:disabled { opacity: .4; cursor: not-allowed; }
+button:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)):hover:not(:disabled) { border-color: #4a4a50; background: #2c2c31; }
+button:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)):disabled { opacity: .4; cursor: not-allowed; }
 button.primary { background: var(--ink); color: #111; border-color: var(--ink); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: #fff; }
 button.ghost { border-color: transparent; background: none; color: var(--muted); padding: .3rem .5rem; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input, select, textarea { border: 1px solid var(--line); border-radius: 8px; padding: 0 var(--s3); background: var(--bg); min-width: 0; }
-input, select { height: var(--field-h); }
-textarea { padding: var(--s3); }
-input[type=checkbox] { height: 16px; width: 16px; accent-color: var(--ink); }
+input:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), select:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), textarea:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)) { border: 1px solid var(--line); border-radius: 8px; padding: 0 var(--s3); background: var(--bg); min-width: 0; }
+input:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)), select:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)) { height: var(--field-h); }
+textarea:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *)) { padding: var(--s3); }
+input:where(:not([data-glass-host], [data-glass-host] *, [data-glass-popup], [data-glass-popup] *))[type=checkbox] { height: 16px; width: 16px; accent-color: var(--ink); }
 ::placeholder { color: var(--muted); }
 
 /* layout: sidebar like a chat app */
