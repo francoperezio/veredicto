@@ -1,4 +1,4 @@
-import { SectionHeader, Button } from "./ui";
+import { SectionHeader, Button, Tabs } from "./ui";
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "./api";
 import { Chart, ChartView } from "./Chart";
@@ -71,7 +71,7 @@ export function Gallery({ study, voice }: { study: string; voice: boolean }) {
       {open && (
         <div id="gallery-open">
           {open.id === "A2" && (
-            <p className="row">Group by: {["hour", "weekday"].map((b) => <button key={b} aria-pressed={(open.by ?? "hour") === b} className={(open.by ?? "hour") === b ? "current" : ""} onClick={() => setOpen({ id: "A2", by: b })}>{b === "hour" ? "hour of day" : "day of week"}</button>)}</p>
+            <p className="row">Group by: <Tabs variant="glass" size="sm" label="Group by" items={[["hour", "hour of day"], ["weekday", "day of week"]] as const} value={(open.by ?? "hour") as "hour" | "weekday"} onChange={(b) => setOpen({ id: "A2", by: b })} /></p>
           )}
           {open.spec ? <ChartView s={open.spec} base={`/api/reports/${study}/charts/${open.id}${open.by ? `?by=${open.by}` : ""}`} /> : <Chart study={study} id={open.id} by={open.by} />}
           <p className="row"><Button id="pin" onClick={() => togglePin(key(open))}>{pins.includes(key(open)) ? "Unpin from the report" : "Pin to the report"}</Button> <Button onClick={() => setOpen(null)}>Close</Button></p>

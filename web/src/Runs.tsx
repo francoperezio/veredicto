@@ -178,7 +178,7 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
           {!current && study.rule && (
             <form className="runs-start" onSubmit={(e) => { e.preventDefault(); act(() => api.startRun(study.id, Number(hours))); }}>
               <span className="runs-label">Run for</span>
-              <Tabs variant="pill" label="Run duration" items={DURATIONS} value={hours} onChange={setHours} />
+              <Tabs variant="glass" label="Run duration" items={DURATIONS} value={hours} onChange={setHours} />
               <Button type="submit" id="run-start" variant="primary" disabled={busy}>{busy ? "Starting…" : "Start run"}</Button>
               {warning && <p className="runs-warn">{warning}</p>}
             </form>

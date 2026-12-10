@@ -17,7 +17,7 @@ export function Settings({ tab, onTab, status, accessKey, signedIn, onKey, archi
   return (
     <div className="page settings">
       <Topbar crumbs={[{ label: "FinDojo", href: "/" }, { label: "Settings" }]} />
-      <Tabs id="settings-tabs" label="Settings" items={SETTINGS_TABS} value={tab} onChange={onTab} />
+      <Tabs variant="glass" size="lg" label="Settings" items={SETTINGS_TABS} value={tab} onChange={onTab} />
       <div className="settings__body">
         {tab === "analogies" && <AnalogsPage />}
 

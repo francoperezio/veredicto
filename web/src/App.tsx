@@ -12,6 +12,7 @@ import { Avatar, colorOf } from "./Avatar";
 import { Runs } from "./Runs";
 import type { Signer } from "./account/Privy";
 import { GlassToaster } from "@/components/liquid-glass/glass-toast";
+import { GlassBadge } from "@/components/liquid-glass";
 
 // Sign-in is its own chunk, asked for only when the server names a Privy app.
 const Account = lazy(() => import("./account/Privy"));
@@ -99,7 +100,7 @@ function Workspace({ first }: { first?: string }) {
         <header className="side-head">
           <span className="brand-row"><a className="to-landing" id="to-landing" href="/" aria-label="Back to the landing" title="Back to the landing">←</a><a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}><Avatar id="strategies1" size={26} />Strategies</a></span>
           <button className="round chats-toggle" aria-expanded={navOpen} aria-controls="chats" onClick={() => setNavOpen(!navOpen)}>{navOpen ? "Close" : "Chats"}</button>
-          <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()}><Plus /></button>
+          <Button size="sm" className="w-8 !px-0" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()} icon={<Plus />} />
         </header>
         <nav id="chats" aria-label="Strategies">
           {rows.map((r) => (
@@ -295,9 +296,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       case "rule": return (
         <RuleCardView card={msg.content}>
           {draft && msg.id === lastRule?.id && !showEditor && (
-            <button id="edit-rule" className="corner" aria-label="Edit the rule" title="Edit the rule" disabled={!!busy} onClick={() => setEditing(study.rule)}>
-              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16l-4 1zM12 5l3 3" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </button>
+            <Button id="edit-rule" size="sm" className="!absolute top-3 right-3 w-8 !px-0" aria-label="Edit the rule" title="Edit the rule" disabled={!!busy} onClick={() => setEditing(study.rule)} icon={<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16l-4 1zM12 5l3 3" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>} />
           )}
           {(
             <div className="actions">
@@ -369,7 +368,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
         </span>}
       </header>}
       {study.messages.length > 0 && <p className="state">
-        <span className={`badge ${study.status}`}>{study.status === "done" ? "verdict" : study.status}</span>
+        <GlassBadge>{study.status === "done" ? "verdict" : study.status}</GlassBadge>
         {study.archived && <span className="badge">archived</span>}
         {study.counters.runs > 0 && <CountersLine c={study.counters} />}
       </p>}

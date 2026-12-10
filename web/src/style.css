@@ -142,14 +142,14 @@ blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--
 .dex-picker summary::-webkit-details-marker { display: none; }
 .dex-picker summary::after { content: "▾"; margin-left: auto; color: var(--muted); }
 .dex-stack { display: flex; flex-direction: row; } .dex-stack .dex-icon { margin-left: -6px; box-shadow: 0 0 0 2px var(--bg); } .dex-stack .dex-icon:first-child { margin-left: 0; }
-.dex-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; min-width: 100%; width: max-content; padding: var(--s2); background: var(--raised); border: 1px solid #3a3a40; border-radius: 10px; box-shadow: 0 12px 32px #000a; max-height: 300px; overflow: auto; }
+.dex-list { max-height: 60vh; overflow-y: auto; }
 .dex-list .row { margin: 0 0 var(--s1); }
-.dex-list label { white-space: nowrap; color: var(--ink); display: flex; gap: var(--s2); align-items: center; padding: var(--s1) var(--s2); border-radius: 6px; cursor: pointer; font-size: .9rem; }
-.dex-list label:hover { background: #2f2f35; }
+.dex-list .dex-row { white-space: nowrap; color: var(--ink); display: flex; gap: var(--s2); align-items: center; padding: var(--s1) var(--s2); border-radius: 6px; cursor: pointer; font-size: .9rem; }
+.dex-list .dex-row:hover { background: #2f2f35; }
 .cond { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: 10px; background: #18181b; }
 .cond label { display: flex; gap: var(--s2); align-items: center; color: var(--muted); }
 .cond input[type=number] { width: 5rem; } .cond select:first-child { flex: 1 1 9rem; min-width: 0; } .cond .hint { white-space: nowrap; min-width: 2.6rem; } .cond .x { margin-left: auto; font-size: 1.2rem; min-height: 36px; }
-.joiner { display: block; min-height: 26px; margin: var(--s1) 0 var(--s1) var(--s4); padding: 0 var(--s2); border-radius: 99px; font-size: .7rem; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+.joiner { margin: var(--s1) 0 var(--s1) var(--s4); }
 .cond + .error, fieldset > .ghost { margin-top: var(--s2); }
 .assumptions { border: 1px solid var(--line); border-radius: 12px; padding: var(--s2) var(--s4); margin-top: var(--s5); }
 .assumptions header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); flex-wrap: wrap; margin: 0; }

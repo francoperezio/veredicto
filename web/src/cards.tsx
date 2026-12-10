@@ -1,5 +1,6 @@
 import { Counters, Exploration, FreezeCard, Metrics, RuleCard, Scope } from "./api";
 import { KV, Stat, StatRow } from "./ui";
+import { GlassBadge } from "@/components/liquid-glass";
 
 export const day = (iso: string) => iso.slice(0, 10);
 export const pct = (x: number, digits = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(digits)}%`;
@@ -79,7 +80,7 @@ export function ExplorationView({ e }: { e: Exploration }) {
 export function FreezeCardView({ card, children }: { card: FreezeCard; children?: React.ReactNode }) {
   return (
     <section className="card">
-      <p className="badge">Frozen</p>
+      <GlassBadge>Frozen</GlassBadge>
       <h3>Fingerprint to sign on Solana</h3>
       <p className="mono wrap" id="fingerprint">{card.commit_sha256}</p>
       <KV rows={[

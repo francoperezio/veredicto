@@ -121,7 +121,7 @@ export function AnalogsPage() {
           {out.status === "ok" && (<>
             <section>
               <SectionHeader title="What came after" meta="median and percentiles of the return" />
-              <Tabs variant="pill" label="Horizon" items={hs.map((h) => [String(h), `${h} bars`] as const)} value={horizon} onChange={setHorizon} />
+              <Tabs variant="glass" label="Horizon" items={hs.map((h) => [String(h), `${h} bars`] as const)} value={horizon} onChange={setHorizon} />
               <div className="table-scroll"><table id="analogs-table" className="data">
                 <thead><tr><th>Group</th><th>Median</th><th>10%</th><th>25%</th><th>75%</th><th>90%</th><th>Fell over 50%</th></tr></thead>
                 <tbody>{groups.map(([name, g]) => (

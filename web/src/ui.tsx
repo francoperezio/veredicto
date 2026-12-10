@@ -1,6 +1,10 @@
 // Shared pieces, shapes taken from the Starr kit; colours come only from the tokens in style.css.
-import { ReactNode } from "react";
-import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
+import { ReactNode, useState } from "react";
+import { GlassButton, GlassTabs, type GlassButtonProps } from "@/components/liquid-glass";
+import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
+import { GlassInput, type GlassInputProps } from "@/components/liquid-glass/glass-input";
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
+import { GlassSelect, type GlassSelectProps } from "@/components/liquid-glass/glass-select";
 
 // The app's two button looks on tinted glass. The only place that knows their colours.
 const LOOK = { primary: "bg-[var(--accent)] text-white", default: "bg-[var(--raised)] text-[var(--ink)]" } as const;
@@ -37,10 +41,14 @@ export function SectionHeader({ title, meta, as: H = "h3" }: { title: ReactNode;
   return <header className="section-head"><H>{title}</H>{meta && <span>{meta}</span>}</header>;
 }
 
-export function Tabs<T extends string>({ items, value, onChange, variant = "underline", id, label }:
-  { items: readonly (readonly [T, string])[]; value: T | null; onChange: (v: T) => void; variant?: "underline" | "pill"; id?: string; label: string }) {
+// `underline`: views that can all be closed (the report). `glass`: one of N, the selection travels as a lens.
+export function Tabs<T extends string>({ items, value, onChange, variant = "underline", size = "md", id, label }:
+  { items: readonly (readonly [T, string])[]; value: T | null; onChange: (v: T) => void; variant?: "underline" | "glass"; size?: "sm" | "md" | "lg"; id?: string; label: string }) {
+  if (variant === "glass")
+    return <GlassTabs aria-label={label} size={size} value={value} onValueChange={onChange} options={items.map(([v, name]) => ({ value: v, label: name }))}
+      className="bg-[var(--panel)] text-[var(--muted)]" highlightClassName="bg-[var(--raised)] text-[var(--ink)]" />;
   return (
-    <nav className={`tabs tabs--${variant}`} id={id} aria-label={label}>
+    <nav className="tabs tabs--underline" id={id} aria-label={label}>
       {items.map(([v, name]) => (
         <button key={v} type="button" id={id ? `tab-${v}` : undefined} aria-pressed={value === v} className={value === v ? "is-active" : ""} onClick={() => onChange(v)}>{name}</button>
       ))}
@@ -63,3 +71,33 @@ export const KV = ({ rows, id }: { rows: [ReactNode, ReactNode][]; id?: string }
 );
 
 export const Arrow = () => <svg className="arrow" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+
+// A text or number field on tinted glass, the colour of the page behind the panels.
+export const Input = ({ className = "", ...rest }: GlassInputProps) =>
+  <GlassInput size="lg" material="tinted" clearable={false} className={`bg-[var(--bg)] ${className}`} {...rest} />;
+
+// A number field. It keeps the text as typed ("0." on the way to "0.5") and reports the number, null when empty.
+export function NumInput({ value, onChange, ...rest }: Omit<GlassInputProps, "value" | "onValueChange" | "onChange" | "type"> & { value: number | null | undefined; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(value == null ? "" : String(value));
+  const shown = (text === "" ? null : Number(text)) === (value ?? null) ? text : value == null ? "" : String(value);
+  return <Input type="number" step="any" value={shown} onValueChange={(v) => { setText(v); onChange(v === "" ? null : Number(v)); }} {...rest} />;
+}
+
+// A select whose label is read out but not drawn: the form around it draws its own.
+export const Select = ({ label, className = "", ...rest }: Omit<GlassSelectProps, "label"> & { label: string }) =>
+  <GlassSelect label={<span className="sr">{label}</span>} className={`!gap-0 ${className}`} {...rest} />;
+
+// A date as YYYY-MM-DD. The wheels are taller than a form row, so they open from a button.
+export function DateField({ id, label, value, onChange, clearable }: { id: string; label: string; value: string; onChange: (v: string) => void; clearable?: boolean }) {
+  return (
+    <GlassPopover>
+      <GlassPopoverTrigger id={id} aria-label={`${label}: ${value || "any"}`} className="w-full">{value || "Any"}</GlassPopoverTrigger>
+      <GlassPopoverContent>
+        <GlassPopoverTitle className="sr">{label}</GlassPopoverTitle>
+        <GlassDateReel mode="date" aria-label={label} value={value || null} onValueChange={(v) => onChange(v ?? "")} />
+        {clearable && value && <button type="button" className="ghost" onClick={() => onChange("")}>Clear</button>}
+      </GlassPopoverContent>
+    </GlassPopover>
+  );
+}

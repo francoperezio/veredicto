@@ -6,7 +6,9 @@ import meteora from "./dex/meteora.svg";
 import orca from "./dex/orca.png";
 import pump from "./dex/pump.png";
 import raydium from "./dex/raydium.png";
-import { Button } from "./ui";
+import { Button, DateField, Input, NumInput, Select, Tabs } from "./ui";
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
 
 const OPERATORS: Record<string, string> = { ">": "is above", ">=": "is at least", "<": "is below", "<=": "is at most" };
 // Labels only: the ids are what travels. An id missing here shows as it is.
@@ -74,8 +76,7 @@ function Num({ label, value, onChange, error, optional, id, tip }: { label: stri
   return (
     <label className={error ? "field invalid" : "field"}>
       <span>{label}{optional && <em> optional</em>}{tip && <Tip text={tip} />}</span>
-      <input id={id} type="number" step="any" value={value ?? ""} aria-invalid={!!error}
-        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />
+      <NumInput id={id} className="w-full" value={value} aria-invalid={!!error} onChange={onChange} />
       {error && <small role="alert">{error}</small>}
     </label>
   );
@@ -88,13 +89,7 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
   const [pending, setPending] = useState(true);
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
   const [showAssumptions, setShowAssumptions] = useState(false);
-  const dexes = useRef<HTMLDetailsElement>(null);
-
-  useEffect(() => {   // the venue list closes on a click outside it and on Escape
-    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !dexes.current?.contains(e.target as Node)) dexes.current?.removeAttribute("open"); };
-    document.addEventListener("pointerdown", close); document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
-  }, []);
+  const [dexOpen, setDexOpen] = useState(false);
   const [json, setJson] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const seq = useRef(0);
@@ -146,32 +141,32 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
         </div>
       ) : (
         <>
-          <label className="field wide"><span>Name</span><input id="f-name" value={rule.name} onChange={(e) => set({ name: e.target.value })} />{err("name") && <small role="alert">{err("name")}</small>}</label>
+          <label className="field wide"><span>Name</span><Input id="f-name" className="w-full" value={rule.name} onValueChange={(v) => set({ name: v })} />{err("name") && <small role="alert">{err("name")}</small>}</label>
           <div className="rows two">
-            <label className={err("timeframe") ? "field invalid" : "field"}><span>Bar size</span>
-              <select id="f-timeframe" value={rule.timeframe} onChange={(e) => set({ timeframe: e.target.value })}>
-                {status.timeframes.map((t) => <option key={t}>{t}</option>)}
-              </select>{err("timeframe") && <small role="alert">{err("timeframe")}</small>}
-            </label>
-            <label className="field"><span>From</span><input id="f-from" type="date" value={rule.universe.period.from} onChange={(e) => set({ universe: { ...rule.universe, period: { ...rule.universe.period, from: e.target.value } } })} /></label>
-            <label className="field"><span>To</span><input id="f-to" type="date" value={rule.universe.period.to} onChange={(e) => set({ universe: { ...rule.universe, period: { ...rule.universe.period, to: e.target.value } } })} /></label>
+            <div className={err("timeframe") ? "field invalid" : "field"}><span>Bar size</span>
+              <Select label="Bar size" className="w-full" options={status.timeframes.map((t) => ({ value: t, label: t }))} value={rule.timeframe} onValueChange={(v) => v && set({ timeframe: v })} />
+              {err("timeframe") && <small role="alert">{err("timeframe")}</small>}
+            </div>
+            <div className="field"><span>From</span><DateField id="f-from" label="From" value={rule.universe.period.from} onChange={(v) => set({ universe: { ...rule.universe, period: { ...rule.universe.period, from: v } } })} /></div>
+            <div className="field"><span>To</span><DateField id="f-to" label="To" value={rule.universe.period.to} onChange={(v) => set({ universe: { ...rule.universe, period: { ...rule.universe.period, to: v } } })} /></div>
             <Num id="f-minvol" label="Min 24h volume, USD" tip={TIPS.minvol} value={rule.universe.min_volume_24h_usd} error={err("universe.min_volume_24h_usd")} onChange={(v) => set({ universe: { ...rule.universe, min_volume_24h_usd: v ?? 0 } })} />
             <Num id="f-minage" label="Min pool age, hours" tip={TIPS.minage} value={rule.universe.min_pool_age_hours} error={err("universe.min_pool_age_hours")} onChange={(v) => set({ universe: { ...rule.universe, min_pool_age_hours: v ?? 0 } })} />
             <div className={err("universe.dexes") ? "field invalid" : "field"}>
               <span>Pools from<Tip text={TIPS.dexes} /></span>
-              <details className="dex-picker" ref={dexes}>
-                <summary id="f-dexes" aria-label={`Pools from: ${picked.length} of ${status.dexes.length} venues`}>
+              <GlassPopover open={dexOpen} onOpenChange={(o) => setDexOpen(o)}>
+                <GlassPopoverTrigger id="f-dexes" className="w-full justify-between" aria-label={`Pools from: ${picked.length} of ${status.dexes.length} venues`}>
                   <span className="dex-stack">{[...new Set(picked.map(brand))].map((b) => <DexIcon key={b} dex={b} />)}</span>
                   <span>{picked.length === status.dexes.length ? `All ${picked.length}` : picked.length === 0 ? "None" : `${picked.length} of ${status.dexes.length}`}</span>
-                </summary>
-                <div className="dex-list">
+                </GlassPopoverTrigger>
+                <GlassPopoverContent className="dex-list">
+                  <GlassPopoverTitle className="sr">Pools from</GlassPopoverTitle>
                   <div className="row"><button type="button" className="ghost" onClick={() => setDexes(status.dexes)}>All</button><button type="button" className="ghost" onClick={() => setDexes([])}>None</button></div>
                   {status.dexes.map((d) => (
-                    <label key={d}><input type="checkbox" checked={picked.includes(d)}
-                      onChange={(e) => setDexes(e.target.checked ? status.dexes.filter((x) => x === d || picked.includes(x)) : picked.filter((x) => x !== d))} /><DexIcon dex={d} />{d}</label>
+                    <div className="dex-row" key={d}><DexIcon dex={d} /><Checkbox size="sm" theme="dark" color="#4d8dff" label={d} checked={picked.includes(d)}
+                      onChange={(on) => setDexes(on ? status.dexes.filter((x) => x === d || picked.includes(x)) : picked.filter((x) => x !== d))} /></div>
                   ))}
-                </div>
-              </details>
+                </GlassPopoverContent>
+              </GlassPopover>
               {err("universe.dexes") && <small role="alert">{err("universe.dexes")}</small>}
             </div>
           </div>
@@ -181,15 +176,12 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
             <legend>Buy when</legend>
             {rule.entry.conditions.map((c, i) => (
               <div key={i}>
-                {i > 0 && <button type="button" className="joiner" title={rule.entry.logic === "all" ? "Every condition must hold. Click for OR: any one is enough." : "Any one condition is enough. Click for AND: every one must hold."}
-                  aria-label={`Logic: ${rule.entry.logic === "all" ? "and" : "or"}. Click to switch.`} onClick={() => set({ entry: { ...rule.entry, logic: rule.entry.logic === "all" ? "any" : "all" } })}>{rule.entry.logic === "all" ? "AND" : "OR"}</button>}
+                {i > 0 && <div className="joiner"><Tabs variant="glass" size="sm" label="Logic: every condition must hold (AND), or any one is enough (OR)" items={[["all", "AND"], ["any", "OR"]] as const} value={rule.entry.logic as "all" | "any"} onChange={(logic) => set({ entry: { ...rule.entry, logic } })} /></div>}
                 <div className="cond">
-                  <select aria-label="Indicator" value={c.indicator} onChange={(e) => setCond(i, { indicator: e.target.value, params: PARAM_DEFAULTS[e.target.value] ?? null })}>
-                    {status.indicators.map((x) => <option key={x} value={x}>{INDICATORS[x] ?? x}</option>)}
-                  </select>
-                  <label>over<input aria-label="Window" type="number" min={1} value={c.window} onChange={(e) => setCond(i, { window: Number(e.target.value) })} />bars</label>
-                  <select aria-label="Operator" value={c.operator} onChange={(e) => setCond(i, { operator: e.target.value })}>{Object.entries(OPERATORS).map(([o, name]) => <option key={o} value={o}>{name}</option>)}</select>
-                  <input aria-label="Value" type="number" step="any" value={c.value} onChange={(e) => setCond(i, { value: Number(e.target.value) })} />
+                  <Select label="Indicator" className="w-56" options={status.indicators.map((x) => ({ value: x, label: INDICATORS[x] ?? x }))} value={c.indicator} onValueChange={(v) => v && setCond(i, { indicator: v, params: PARAM_DEFAULTS[v] ?? null })} />
+                  <label>over<NumInput aria-label="Window" min={1} step={1} className="w-20" value={c.window} onChange={(v) => setCond(i, { window: v ?? 0 })} />bars</label>
+                  <Select label="Operator" className="w-44" options={Object.entries(OPERATORS).map(([o, name]) => ({ value: o, label: name }))} value={c.operator} onValueChange={(v) => v && setCond(i, { operator: v })} />
+                  <NumInput aria-label="Value" className="w-24" value={c.value} onChange={(v) => setCond(i, { value: v ?? 0 })} />
                   <span className="hint">{hint(c.indicator, c.value)}</span>
                   {rule.entry.conditions.length > 1 && <button type="button" className="ghost x" aria-label="Remove condition" title="Remove condition" onClick={() => set({ entry: { ...rule.entry, conditions: rule.entry.conditions.filter((_, k) => k !== i) } })}>×</button>}
                 </div>
@@ -231,7 +223,7 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
             <button type="button" className="ghost" aria-expanded={showAssumptions} aria-controls="assumption-list" onClick={() => setShowAssumptions(!showAssumptions)}>
               <span className="caret" aria-hidden="true">{showAssumptions ? "▾" : "▸"}</span><strong>Assumptions</strong> · {assumptions.length - waiting} of {assumptions.length} accepted
             </button>
-            <label><input type="checkbox" id="accept-all" checked={waiting === 0} onChange={(e) => setAccepted(new Set(e.target.checked ? assumptions.map((a) => a.field) : []))} />Accept all</label>
+            <span id="accept-all"><Checkbox size="sm" theme="dark" color="#4d8dff" label="Accept all" checked={waiting === 0} onChange={(on) => setAccepted(new Set(on ? assumptions.map((a) => a.field) : []))} /></span>
           </header>
           {showAssumptions && (
             <div id="assumption-list">
@@ -241,12 +233,11 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
                 const tick = (on: boolean) => { const n = new Set(accepted); on ? n.add(a.field) : n.delete(a.field); setAccepted(n); };
                 return (
                   <div key={a.field} className="assumption">
-                    <input type="checkbox" aria-label={`Accept ${fieldLabel(a.field)}`} checked={accepted.has(a.field)} onChange={(e) => tick(e.target.checked)} />
-                    <span title={a.field}>{fieldLabel(a.field)}</span>
+                    <span title={a.field} style={{ gridColumn: "1 / 3" }}><Checkbox size="sm" theme="dark" color="#4d8dff" label={fieldLabel(a.field)} checked={accepted.has(a.field)} onChange={tick} /></span>
                     {now === null || now === undefined || typeof now === "number"
-                      ? <input type="number" step="any" aria-label={fieldLabel(a.field)} placeholder="none" value={(now as number | null) ?? ""}
-                          onChange={(e) => { setRule(setAt(rule, a.field, e.target.value === "" ? null : Number(e.target.value))); tick(true); }} />
-                      : <span className="value"><strong>{shown(now)}</strong>{JUMP[a.field] && <button type="button" className="ghost" onClick={() => { dexes.current?.setAttribute("open", ""); document.getElementById(JUMP[a.field])?.focus(); }}>Edit</button>}</span>}
+                      ? <NumInput size="md" className="w-full" aria-label={fieldLabel(a.field)} placeholder="none" value={now as number | null | undefined}
+                          onChange={(v) => { setRule(setAt(rule, a.field, v)); tick(true); }} />
+                      : <span className="value"><strong>{shown(now)}</strong>{JUMP[a.field] && <button type="button" className="ghost" onClick={() => { if (JUMP[a.field] === "f-dexes") setDexOpen(true); document.getElementById(JUMP[a.field])?.focus(); }}>Edit</button>}</span>}
                     <small>{a.reason}</small>
                   </div>
                 );
