@@ -158,7 +158,7 @@ export function RuleEditor({ initial, status, onConfirm, onCancel, onChange, cha
                   <span className="dex-stack">{[...new Set(picked.map(brand))].map((b) => <DexIcon key={b} dex={b} />)}</span>
                   <span>{picked.length === status.dexes.length ? `All ${picked.length}` : picked.length === 0 ? "None" : `${picked.length} of ${status.dexes.length}`}</span>
                 </GlassPopoverTrigger>
-                <GlassPopoverContent className="dex-list">
+                <GlassPopoverContent over="edge" className="dex-list">
                   <GlassPopoverTitle className="sr">Pools from</GlassPopoverTitle>
                   <div className="row"><button type="button" className="ghost" onClick={() => setDexes(status.dexes)}>All</button><button type="button" className="ghost" onClick={() => setDexes([])}>None</button></div>
                   {status.dexes.map((d) => (

@@ -80,11 +80,11 @@ export const Select = ({ label, className = "", ...rest }: Omit<GlassSelectProps
   <GlassSelect label={<span className="sr">{label}</span>} className={`!gap-0 ${className}`} {...rest} />;
 
 // A date as YYYY-MM-DD. The wheels are taller than a form row, so they open from a button.
-export function DateField({ id, label, value, onChange, clearable }: { id: string; label: string; value: string; onChange: (v: string) => void; clearable?: boolean }) {
+export function DateField({ id, label, value, onChange, clearable, className = "w-full" }: { id: string; label: string; value: string; onChange: (v: string) => void; clearable?: boolean; className?: string }) {
   return (
     <GlassPopover>
-      <GlassPopoverTrigger id={id} aria-label={`${label}: ${value || "any"}`} className="w-full">{value || "Any"}</GlassPopoverTrigger>
-      <GlassPopoverContent className="!w-[30rem] !max-w-[calc(100vw-32px)] overflow-x-auto">
+      <GlassPopoverTrigger id={id} aria-label={`${label}: ${value || "any"}`} className={className}>{value || "Any"}</GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" className="!w-[480px] !max-w-[calc(100vw-32px)] overflow-x-auto">
         <GlassPopoverTitle className="sr">{label}</GlassPopoverTitle>
         <GlassDateReel mode="date" intro={false} aria-label={label} value={value || null} onValueChange={(v) => onChange(v ?? "")} />
         {clearable && value && <button type="button" className="ghost" onClick={() => onChange("")}>Clear</button>}

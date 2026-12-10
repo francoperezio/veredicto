@@ -94,7 +94,7 @@ export function AnalogsPage() {
           </>
         )}
         <div className="picker__run">
-          <div className="field-inline"><span>As of</span><DateField id="as-of" label="As of" clearable value={date} onChange={setDate} /></div>
+          <div className="field-inline"><span>As of</span><DateField id="as-of" label="As of" clearable className="" value={date} onChange={setDate} /></div>
           <span className="hint">Empty: the pool's last bar.</span>
           <Button type="submit" id="run-analogs" variant="primary" disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</Button>
         </div>

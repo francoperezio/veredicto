@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
 import "./index.css";
 
 // The landing is its own chunk: the app never downloads vgpu or the 3D scene.
 const Landing = lazy(() => import("./landing/Landing"));
+// And the app is its own chunk: the landing never downloads the glass kit.
+const App = lazy(() => import("./App").then((m) => ({ default: m.App })));
 
 function Root() {
   const [path, setPath] = useState(location.pathname);
@@ -18,7 +19,7 @@ function Root() {
     const open = (rule?: string) => { setFirst(rule); history.pushState(null, "", "/app"); scrollTo(0, 0); setPath("/app"); };
     return <Suspense fallback={<div className="landing-boot" />}><Landing onOpen={open} /></Suspense>;
   }
-  return <App first={first} />;
+  return <Suspense fallback={null}><App first={first} /></Suspense>;
 }
 
 createRoot(document.getElementById("root")!).render(<Root />);

@@ -151,7 +151,7 @@ export function Runs({ study, status, verdict }: { study: Study; status: DataSta
           : latest ? <><span className="runs-wide">Last run · </span><b className={tone(gain(latest))}>{pct(gain(latest))}</b></>
           : "Run"}
       </GlassPopoverTrigger>
-        <GlassPopoverContent className="runs-panel">
+        <GlassPopoverContent over="edge" align="end" className="runs-panel !w-[400px] !max-w-[calc(100vw-32px)]">
           <header>
             <GlassPopoverTitle>Paper runs</GlassPopoverTitle>
             <GlassPopoverClose>Close</GlassPopoverClose>

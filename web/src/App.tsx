@@ -389,9 +389,9 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           <p className="hint">{status.cluster === "offline" ? "Offline demo: the fingerprint is kept in a local file on this machine, not on Solana. The report says so."
             : `Network: Solana ${status.cluster}. Cost: about 0.000005 SOL. A report signed by the server says so.`}</p>
           <GlassDialogFooter stack>
-            {signer && <Button id="freeze-account" variant="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your FinDojo wallet</Button>}
-            {status.cluster !== "offline" && <Button id="freeze-wallet" variant={signer ? "default" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</Button>}
-            {status.server_wallet && <Button id="freeze-server" variant={status.cluster === "offline" ? "primary" : "default"} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</Button>}
+            {signer && <Button size="lg" id="freeze-account" variant="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your FinDojo wallet</Button>}
+            {status.cluster !== "offline" && <Button size="lg" id="freeze-wallet" variant={signer ? "default" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</Button>}
+            {status.server_wallet && <Button size="lg" id="freeze-server" variant={status.cluster === "offline" ? "primary" : "default"} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</Button>}
             <GlassDialogClose disabled={!!busy}>Not yet</GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
