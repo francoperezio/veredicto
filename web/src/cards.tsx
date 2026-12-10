@@ -1,5 +1,6 @@
 import { Counters, Exploration, FreezeCard, Metrics, RuleCard, Scope } from "./api";
-import { KV, Stat, StatRow } from "./ui";
+import { KV, Stat, StatRow, Disclosure } from "./ui";
+import { GlassBadge, GlassCard } from "@/components/liquid-glass";
 
 export const day = (iso: string) => iso.slice(0, 10);
 export const pct = (x: number, digits = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(digits)}%`;
@@ -22,14 +23,14 @@ export function CountersLine({ c }: { c: Counters }) {
 
 export function RuleCardView({ card, children }: { card: RuleCard; children?: React.ReactNode }) {
   return (
-    <section className="card">
+    <GlassCard material="tinted" className="card">
       <h3>{card.rule.name}</h3>
       {card.rule.original_text && <blockquote>{card.rule.original_text}</blockquote>}
       <p className="plain">{card.plain_text}</p>
       <ScopeLine scope={card.scope} />
       <p className="mono muted">rule {short(card.rule_sha256, 10)}</p>
       {children}
-    </section>
+    </GlassCard>
   );
 }
 
@@ -78,8 +79,8 @@ export function ExplorationView({ e }: { e: Exploration }) {
 
 export function FreezeCardView({ card, children }: { card: FreezeCard; children?: React.ReactNode }) {
   return (
-    <section className="card">
-      <p className="badge">Frozen</p>
+    <GlassCard material="tinted" className="card">
+      <GlassBadge>Frozen</GlassBadge>
       <h3>Fingerprint to sign on Solana</h3>
       <p className="mono wrap" id="fingerprint">{card.commit_sha256}</p>
       <KV rows={[
@@ -88,8 +89,8 @@ export function FreezeCardView({ card, children }: { card: FreezeCard; children?
         ["Network", `Solana ${card.cluster}`],
         ["Estimated cost", `${card.estimated_fee_sol} SOL`],
       ]} />
-      <details><summary>What is committed</summary><pre>{JSON.stringify(card.commit, null, 2)}</pre></details>
+      <Disclosure title="What is committed"><pre>{JSON.stringify(card.commit, null, 2)}</pre></Disclosure>
       {children}
-    </section>
+    </GlassCard>
   );
 }

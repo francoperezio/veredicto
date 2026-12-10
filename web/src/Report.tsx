@@ -3,7 +3,7 @@ import { Report, Test } from "./api";
 import { Chart } from "./Chart";
 import { Gallery } from "./Gallery";
 import { day, pct, short, usd, when } from "./cards";
-import { KV, SectionHeader, Stat, StatRow, Tabs } from "./ui";
+import { KV, SectionHeader, Stat, StatRow, Tabs, Disclosure } from "./ui";
 
 const VERDICTS = { holds: "Holds", does_not_hold: "Does not hold", insufficient_data: "Not enough data" } as const;
 
@@ -117,7 +117,7 @@ export function ReportView({ r, children, voice }: { r: Report; children?: React
       <section id="s-limits">
         <SectionHeader title="Data and limits" />
         <p>{day(r.data_limits.period.from)} to {day(r.data_limits.period.to)} · {r.data_limits.pools} pools, {r.data_limits.dead_pools} dead · {r.data_limits.bar} bars. Approximated: {r.data_limits.approximations.join("; ")}.</p>
-        <details><summary>Limitations</summary><ul>{r.data_limits.limitations.map((x: string) => <li key={x}>{x}</li>)}</ul></details>
+        <Disclosure title="Limitations"><ul>{r.data_limits.limitations.map((x: string) => <li key={x}>{x}</li>)}</ul></Disclosure>
       </section>
 
       <section id="s-attribution">

@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { accessKey } from "./api";
 import { pct, short, when } from "./cards";
-import { Arrow, KV, SearchField, SectionHeader, Stat, StatRow, Tabs } from "./ui";
+import { Arrow, KV, SectionHeader, Stat, StatRow, Tabs, Button, Disclosure, DateField } from "./ui";
+import { GlassSearch, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
 
 type Pool = { address: string; name: string; dex: string };
 const get = async (path: string) => {
@@ -40,8 +41,13 @@ function Case({ c, horizons }: { c: any; horizons: number[] }) {
 }
 
 export function AnalogsPage() {
-  const [q, setQ] = useState("");
-  const [options, setOptions] = useState<Pool[]>([]);
+  const found = useRef(new Map<string, Pool>());
+  // ponytail: `get` takes no AbortSignal, so a stale request finishes and is dropped by the search itself
+  const layers = useMemo<GlassSearchLayer[]>(() => [{ value: "pools", label: "Pools", icon: <Arrow />, search: async (query) => {
+    const list: Pool[] = await get(`/pools?q=${encodeURIComponent(query)}&limit=6`);
+    list.forEach((o) => found.current.set(o.address, o));
+    return list.map((o) => ({ value: o.address, label: o.name || short(o.address, 6), description: `${o.dex} · ${short(o.address, 6)}` }));
+  } }], []);
   const [pool, setPool] = useState<Pool | null>(null);
   const [date, setDate] = useState("");
   const [out, setOut] = useState<any>(null);
@@ -56,7 +62,6 @@ export function AnalogsPage() {
     try { const o = await get(query(target.address)); setOut(o); setHorizon(String(o.params.horizons[0])); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  useEffect(() => { if (!pool) get(`/pools?q=${encodeURIComponent(q)}&limit=6`).then(setOptions).catch(() => setOptions([])); }, [q, pool]);
   useEffect(() => {
     const address = new URLSearchParams(location.search).get("pool");
     if (address) get(`/pools?q=${address}&limit=1`).then((found: Pool[]) => { if (found[0]) { setPool(found[0]); run(found[0]); } });
@@ -75,7 +80,7 @@ export function AnalogsPage() {
       </header>
 
       <form className="picker" onSubmit={(e: FormEvent) => { e.preventDefault(); if (pool) run(pool); }}>
-        <SectionHeader title="Pool" meta={`${pool ? "picked" : `${options.length} shown`} · Solana DEX pools`} />
+        <SectionHeader title="Pool" meta={`${pool ? "picked · " : ""}Solana DEX pools`} />
         {pool ? (
           <div className="rows">
             <div className="rowlink is-selected">
@@ -85,21 +90,13 @@ export function AnalogsPage() {
           </div>
         ) : (
           <>
-            <SearchField id="pool-search" value={q} onChange={setQ} placeholder="Search by name or address" label="Pool" />
-            <div className="rows options">
-              {options.map((o) => (
-                <button type="button" className="rowlink" key={o.address} onClick={() => setPool(o)}>
-                  <strong>{o.name || short(o.address, 6)}</strong><span>{o.dex}</span><span className="mono">{short(o.address, 6)}</span><Arrow />
-                </button>
-              ))}
-              {options.length === 0 && <p className="hint">No pool matches.</p>}
-            </div>
+            <GlassSearch label="Pool" placeholder="Search by name or address" className="w-full" layers={layers} empty="No pool matches." onAction={(item) => { const o = found.current.get(item.value); if (o) setPool(o); }} />
           </>
         )}
         <div className="picker__run">
-          <label className="field-inline" htmlFor="as-of"><span>As of</span><input id="as-of" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          <div className="field-inline"><span>As of</span><DateField id="as-of" label="As of" clearable className="" value={date} onChange={setDate} /></div>
           <span className="hint">Empty: the pool's last bar.</span>
-          <button id="run-analogs" className={busy ? "primary loading" : "primary"} disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</button>
+          <Button type="submit" id="run-analogs" variant="primary" disabled={!pool || busy}>{busy ? "Searching…" : "Find look-alikes"}</Button>
         </div>
       </form>
 
@@ -116,12 +113,12 @@ export function AnalogsPage() {
             {out.status === "ok" && <Stat size="xl" label="Dead 30 days later" value={share(out.neighbors.died_within_30d)} unit={`random ${share(out.random.died_within_30d)}`} />}
           </StatRow>
           <p className="hint">{out.label}.</p>
-          <details className="how"><summary>How distance is measured</summary><code>{out.params.distance}</code></details>
+          <Disclosure className="how" title="How distance is measured"><code>{out.params.distance}</code></Disclosure>
 
           {out.status === "ok" && (<>
             <section>
               <SectionHeader title="What came after" meta="median and percentiles of the return" />
-              <Tabs variant="pill" label="Horizon" items={hs.map((h) => [String(h), `${h} bars`] as const)} value={horizon} onChange={setHorizon} />
+              <Tabs variant="glass" label="Horizon" items={hs.map((h) => [String(h), `${h} bars`] as const)} value={horizon} onChange={setHorizon} />
               <div className="table-scroll"><table id="analogs-table" className="data">
                 <thead><tr><th>Group</th><th>Median</th><th>10%</th><th>25%</th><th>75%</th><th>90%</th><th>Fell over 50%</th></tr></thead>
                 <tbody>{groups.map(([name, g]) => (
@@ -144,7 +141,7 @@ export function AnalogsPage() {
               <SectionHeader title="G8 · Twelve real cases" meta={`one of every ${Math.round(out.counts.neighbors / 12)} neighbours, by distance`} />
               <p className="hint">Never picked by how they ended. The shaded part is the stretch that looks like yours; the rest is what came after. The dashed line is the price at the end of the stretch.</p>
               <div className="cases">{out.cases.map((c: any) => <Case key={c.rank} c={c} horizons={hs} />)}</div>
-              <div className="actions"><button id="see-all" type="button" onClick={() => setAll(!all)}>{all ? "Hide the list" : `See all ${out.counts.neighbors}`}</button> <a id="analogs-csv" className="button" href={`/api${query(out.query.pool)}&format=csv`}>Download CSV</a></div>
+              <div className="actions"><Button id="see-all" type="button" onClick={() => setAll(!all)}>{all ? "Hide the list" : `See all ${out.counts.neighbors}`}</Button> <a id="analogs-csv" className="button" href={`/api${query(out.query.pool)}&format=csv`}>Download CSV</a></div>
               {all && <div className="scroll"><table id="all-neighbors" className="data"><thead><tr><th>#</th><th>Pool</th><th>Ends</th><th>Distance</th>{hs.map((h) => <th key={h}>After {h}</th>)}<th>Died</th></tr></thead>
                 <tbody>{out.all_neighbors.map((n: any) => <tr key={n.rank}><td>{n.rank}</td><td>{n.name || short(n.pool, 4)}</td><td>{when(n.to_ts).slice(0, 16)}</td><td>{n.distance.toFixed(2)}</td>
                   {hs.map((h) => <td key={h} className={n[`return_${h}`] >= 0 ? "up" : "down"}>{pct(n[`return_${h}`])}</td>)}<td>{n.died_within_30d ? "yes" : ""}</td></tr>)}</tbody></table></div>}

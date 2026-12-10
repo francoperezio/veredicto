@@ -50,10 +50,18 @@ Every gap, margin and padding is a step of the scale (`--s1` to `--s8`). Within 
 | `Topbar` | breadcrumbs and a note, top of a page |
 | `Stat`, `StatRow` | a figure with its label; a row of them with vertical rules |
 | `SectionHeader` | section title with a meta note on the right and a rule below |
-| `Tabs` | `underline` for views, `pill` for a small choice (horizon) |
-| `SearchField` | search with a magnifier, field height |
+| `Tabs` | `underline` for the report's views (they can all be closed), `glass` for one of N (settings, horizon, run duration, AND / OR) |
+| `Button` | tinted glass: `primary` on the accent, `default` on `--raised`; `sm` 32, `md` 40, `lg` 48 px |
+| `Input`, `NumInput`, `Select`, `DateField` | form controls on glass; the form draws the label and the error |
+| `Disclosure` | a title and what it hides |
 | `KV` | label left, value right, one row each |
 | `Avatar` (`Avatar.tsx`) | the study's face |
+
+## Liquid Glass
+
+Controls come from Liquid Glass UI v3.2 (https://liquidglass.onemorethink.dev/docs), copied into `web/src/components/liquid-glass/`. Those files are never edited: colour and size go through props and classes, and only `ui.tsx` knows the colours. The app's background stays flat, so glass is `tinted`. A row of controls is 40 or 48 px tall (48 when it holds a select, a search or a popover button), and glass buttons sit 8 px or more apart. Freeze is a dialog, Runs and the venue list are popovers, a failed action is a toast; page and field errors stay in the page. Still plain: tables, the `i` tips, both textareas, the sidebar, text-level buttons (`.ghost`, `.link`), the charts and their handles, and the landing.
+
+Tailwind v4 is loaded without its reset; `style.css` sits in the `legacy` CSS layer, below the utilities (`index.css`).
 
 ## Layout
 

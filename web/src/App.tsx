@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { MotionChart } from "./Motion";
-import { Arrow } from "./ui";
+import { Arrow, Button, Input } from "./ui";
 import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
 import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
 import { ReportView } from "./Report";
@@ -11,6 +11,9 @@ import { Connected, connect, signMemo } from "./wallet";
 import { Avatar, colorOf } from "./Avatar";
 import { Runs } from "./Runs";
 import type { Signer } from "./account/Privy";
+import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
+import { GlassBadge, GlassCard } from "@/components/liquid-glass";
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 
 // Sign-in is its own chunk, asked for only when the server names a Privy app.
 const Account = lazy(() => import("./account/Privy"));
@@ -21,6 +24,9 @@ const EXAMPLES = [
   "Buy when the price is above its 24-hour average and volume doubled. Exit after 12 hours.",
 ];
 const EXAMPLE_TEXT = "Buy when the hourly volume is 3 times the average and the price rose more than 5%. Sell at +15% or -8%, or after 24 hours. USD 200 per trade, up to 5 positions.";
+
+// A failed action says so in a toast; null (the old "clear the notice") does nothing.
+const setNotice = (m: string | null) => { if (m) toast.error(m); };
 
 function exampleRule(status: DataStatus): Rule {
   const r = blankRule(status);
@@ -93,11 +99,12 @@ function Workspace({ first }: { first?: string }) {
 
   return (
     <div className="layout">
+      <GlassToaster />
       <aside className={navOpen ? "open" : ""}>
         <header className="side-head">
           <span className="brand-row"><a className="to-landing" id="to-landing" href="/" aria-label="Back to the landing" title="Back to the landing">←</a><a className="brand" href="/app" onClick={(e) => { e.preventDefault(); open(null); }}><Avatar id="strategies1" size={26} />Strategies</a></span>
           <button className="round chats-toggle" aria-expanded={navOpen} aria-controls="chats" onClick={() => setNavOpen(!navOpen)}>{navOpen ? "Close" : "Chats"}</button>
-          <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()}><Plus /></button>
+          <Button size="sm" className="w-8 !px-0" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()} icon={<Plus />} />
         </header>
         <nav id="chats" aria-label="Strategies">
           {rows.map((r) => (
@@ -153,10 +160,9 @@ function Start({ status, children, onPick }: { status: DataStatus; children: Rea
 function Welcome({ status, onNew }: { status: DataStatus; onNew: (first?: string) => Promise<void> }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   if (!status.translator) return (
     <div className="thread"><Start status={status} onPick={() => {}}>
-      <button className="primary" id="welcome-new" onClick={() => onNew()}>New strategy</button>
+      <Button variant="primary" id="welcome-new" onClick={() => onNew()}>New strategy</Button>
     </Start></div>
   );
   return (
@@ -165,7 +171,6 @@ function Welcome({ status, onNew }: { status: DataStatus; onNew: (first?: string
         <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus
           placeholder="Describe your rule: when to buy, when to sell" onSubmit={() => { setBusy("Opening a chat"); return onNew(text.trim()); }} />
         {busy && busy !== "Transcribing" && <Thinking label={busy} id="veredicto" color="var(--accent)" />}
-        {notice && <p className="error" role="alert">{notice}</p>}
       </Start>
     </div>
   );
@@ -198,7 +203,6 @@ function Composer({ text, setText, busy, setBusy, setNotice, voice, placeholder,
 function Thread({ study, status, refresh, go, signer, first, onFirst }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void>; signer?: Signer | null; first?: string | null; onFirst?: () => void }) {
   const [editing, setEditing] = useState<Rule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const fromStart = useRef(!!first);
@@ -239,7 +243,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   // The chat is a record: every card keeps its buttons. Only the newest rule or run of a draft has live ones.
   const anchor = [...study.messages].reverse().find((x) => x.kind === "rule" || x.kind === "exploration");
   const live = (msg: Message) => draft && msg.id === anchor?.id && !showEditor;
-  const freezeButton = (live: boolean) => <button id={live ? "freeze" : undefined} className={live ? "primary" : undefined} disabled={!live || !!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button>;
+  const freezeButton = (live: boolean) => <Button id={live ? "freeze" : undefined} variant={live ? "primary" : "default"} disabled={!live || !!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</Button>;
   const draft = study.status === "draft";
   const showEditor = draft && (editing !== null || !study.rule);
 
@@ -284,7 +288,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           <h3>A few things to pin down</h3>
           {msg.content.questions.map((q: { question: string; options: string[] }, i: number) => (
             <div key={i}><p>{q.question}</p>
-              <div className="actions">{q.options.map((o) => <button key={o} type="button" disabled={!draft || msg.id !== last?.id} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</button>)}</div>
+              <div className="actions">{q.options.map((o) => <Button key={o} type="button" disabled={!draft || msg.id !== last?.id} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</Button>)}</div>
             </div>
           ))}
           <p className="hint">Picking an option adds it to the text box. Send it when it says what you mean.</p>
@@ -293,14 +297,12 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       case "rule": return (
         <RuleCardView card={msg.content}>
           {draft && msg.id === lastRule?.id && !showEditor && (
-            <button id="edit-rule" className="corner" aria-label="Edit the rule" title="Edit the rule" disabled={!!busy} onClick={() => setEditing(study.rule)}>
-              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16l-4 1zM12 5l3 3" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </button>
+            <Button id="edit-rule" size="sm" className="!absolute top-3 right-3 w-8 !px-0" aria-label="Edit the rule" title="Edit the rule" disabled={!!busy} onClick={() => setEditing(study.rule)} icon={<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16l-4 1zM12 5l3 3" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>} />
           )}
           {(
             <div className="actions">
-              <button id={live(msg) ? "explore" : undefined} className="primary" disabled={!live(msg) || !!busy || choosing} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</button>
-              {live(msg) ? <button id="freeze" disabled={!!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button> : freezeButton(false)}
+              <Button id={live(msg) ? "explore" : undefined} variant="primary" disabled={!live(msg) || !!busy || choosing} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</Button>
+              {live(msg) ? <Button id="freeze" disabled={!!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</Button> : freezeButton(false)}
             </div>
           )}
         </RuleCardView>
@@ -313,9 +315,9 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
         <FreezeCardView card={msg.content}>
           {(
             <div className="actions">
-              <button id={study.status === "frozen" ? "sign" : undefined} className="primary" disabled={study.status !== "frozen" || !!busy} onClick={() => signAndRun(msg.content)}>
+              <Button id={study.status === "frozen" ? "sign" : undefined} variant="primary" disabled={study.status !== "frozen" || !!busy} onClick={() => signAndRun(msg.content)}>
                 {msg.content.cluster === "offline" ? "Run the verdict (offline demo)" : msg.content.signed_by_server ? "Sign with the server wallet and run the verdict" : "Sign in your wallet and run the verdict"}
-              </button>
+              </Button>
             </div>
           )}
         </FreezeCardView>
@@ -323,7 +325,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       case "report": return report ? (
         <ReportView r={report} voice={status.voice}>
           <div className="explain">
-            <button id="explain" disabled={!!busy} onClick={async () => { setBusy("Writing the explanation"); try { setExplained(await api.explain(study.id, "")); } finally { setBusy(null); } }}>Explain this verdict in plain words</button>
+            <Button id="explain" disabled={!!busy} onClick={async () => { setBusy("Writing the explanation"); try { setExplained(await api.explain(study.id, "")); } finally { setBusy(null); } }}>Explain this verdict in plain words</Button>
             {explained && <><p id="explanation" className="plain pre">{explained.text}</p>
               <p className="hint">{explained.source === "model" ? "Written by a language model from the numbers above. It adds no numbers and gives no advice." : "Fixed text built from the numbers above."}</p></>}
           </div>
@@ -345,8 +347,8 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       {empty && (
         <Start status={status} onPick={send}>
           {status.translator ? composer : <div className="actions">
-            <button id="start-fields" className="primary" onClick={() => setEditing(exampleRule(status))}>Start from an example</button>
-            <button id="start-blank" onClick={() => { blank.current = true; setEditing(blankRule(status)); }}>Start from blank fields</button></div>}
+            <Button id="start-fields" variant="primary" onClick={() => setEditing(exampleRule(status))}>Start from an example</Button>
+            <Button id="start-blank" onClick={() => { blank.current = true; setEditing(blankRule(status)); }}>Start from blank fields</Button></div>}
         </Start>
       )}
       {!empty && <header className="thread-head">
@@ -354,7 +356,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           ? <button type="button" className="chip" id="rename" title="Rename" onClick={() => setTitle(study.title)}><Avatar id={study.id} size={22} /><strong>{study.title}</strong></button>
           : <form className="chip renaming" onSubmit={(e) => { e.preventDefault(); rename(); }}>
               <Avatar id={study.id} size={22} />
-              <input id="rename-input" aria-label="Strategy name" value={title} maxLength={120} autoFocus onFocus={(e) => e.target.select()}
+              <Input size="md" className="w-64" id="rename-input" aria-label="Strategy name" value={title ?? ""} maxLength={120} autoFocus onFocus={(e) => e.target.select()}
                 onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setTitle(null); }} />
               <button id="rename-save" className="check" aria-label="Save name" title="Save name">
                 <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -362,12 +364,12 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
             </form>}
         {study.messages.length > 0 && <span className="tools">
           <Runs study={study} status={status} verdict={report?.verdict} />
-          <button id="duplicate" className="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</button>
-          <button id="archive" className="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</button>
+          <Button id="duplicate" size="sm" title="A new study with this rule. It inherits the runs and the rules tried." onClick={async () => go((await api.duplicate(study.id)).id)}>Duplicate</Button>
+          <Button id="archive" size="sm" title="Hides the study from the list. Nothing is deleted." onClick={async () => { await api.archive(study.id, !study.archived); await refresh(); }}>{study.archived ? "Unarchive" : "Archive"}</Button>
         </span>}
       </header>}
       {study.messages.length > 0 && <p className="state">
-        <span className={`badge ${study.status}`}>{study.status === "done" ? "verdict" : study.status}</span>
+        <GlassBadge>{study.status === "done" ? "verdict" : study.status}</GlassBadge>
         {study.archived && <span className="badge">archived</span>}
         {study.counters.runs > 0 && <CountersLine c={study.counters} />}
       </p>}
@@ -380,24 +382,23 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
           onConfirm={async (r) => { await api.setRule(study.id, r); open.current = null; setEditing(null); setChanged([]); await refresh(); }} />
       )}
 
-      {choosing && draft && (
-        <section className="card" role="dialog" aria-label="Freeze the rule">
-          <h2>Freeze this rule</h2>
-          <p>Freezing locks the rule. Its fingerprint goes into a Solana transaction, and after that the rule runs once on the final period. You cannot edit or explore this study again.</p>
-          <div className="actions">
-            {signer && <button id="freeze-account" className="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your FinDojo wallet</button>}
-            {status.cluster !== "offline" && <button id="freeze-wallet" className={signer ? "" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</button>}
-            {status.server_wallet && <button id="freeze-server" className={status.cluster === "offline" ? "primary" : ""} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</button>}
-            <button className="ghost" disabled={!!busy} onClick={() => setChoosing(false)}>Not yet</button>
-          </div>
+      <GlassDialog open={choosing && draft} onOpenChange={(o) => { if (!o) setChoosing(false); }}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Freeze this rule</GlassDialogTitle>
+          <GlassDialogDescription>Freezing locks the rule. Its fingerprint goes into a Solana transaction, and after that the rule runs once on the final period. You cannot edit or explore this study again.</GlassDialogDescription>
           <p className="hint">{status.cluster === "offline" ? "Offline demo: the fingerprint is kept in a local file on this machine, not on Solana. The report says so."
             : `Network: Solana ${status.cluster}. Cost: about 0.000005 SOL. A report signed by the server says so.`}</p>
-        </section>
-      )}
+          <GlassDialogFooter stack>
+            {signer && <Button size="lg" id="freeze-account" variant="primary" disabled={!!busy} onClick={() => freezeWith(true, signer)}>Freeze, sign with your FinDojo wallet</Button>}
+            {status.cluster !== "offline" && <Button size="lg" id="freeze-wallet" variant={signer ? "default" : "primary"} disabled={!!busy} onClick={() => freezeWith(true)}>Freeze, I sign with my wallet</Button>}
+            {status.server_wallet && <Button size="lg" id="freeze-server" variant={status.cluster === "offline" ? "primary" : "default"} disabled={!!busy} onClick={() => freezeWith(false)}>{status.cluster === "offline" ? "Freeze (offline demo)" : "Freeze, let the server sign"}</Button>}
+            <GlassDialogClose disabled={!!busy}>Not yet</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       {pending && !study.messages.some((m) => m.role === "user" && m.content?.text === pending) && <div className="msg user"><p className="bubble">{pending}</p></div>}
       {busy && <Thinking label={busy} id={study.id} />}
-      {notice && <p className="error" role="alert">{notice}</p>}
 
       {draft && !empty && composer}
       {!draft && status.translator && (
@@ -420,7 +421,7 @@ function VerifyPage({ signature }: { signature: string }) {
       {error && <p className="error" role="alert">{error}</p>}
       {!v && !error && <p>Reading the transaction…</p>}
       {v && (
-        <section className={`card report ${v.match ? "holds" : "does_not_hold"}`}>
+        <GlassCard material="tinted" className={`card report ${v.match ? "holds" : "does_not_hold"}`}>
           <h2 id="verify-result">{v.match ? "Match" : "No match"}</h2>
           <p>{v.match
             ? "The fingerprint recomputed from the published rule is the one written on Solana before the final period ran."
@@ -434,7 +435,7 @@ function VerifyPage({ signature }: { signature: string }) {
             <dt>Transaction</dt><dd><a href={v.explorer_url} target="_blank" rel="noreferrer">Open in the Solana explorer</a></dd>
             <dt>Report</dt><dd><a href={`/s/${v.study_id}`}>Open the study</a></dd>
           </dl>
-        </section>
+        </GlassCard>
       )}
     </main>
   );

@@ -1,0 +1,9 @@
+/* Tailwind v4 without its reset: the app's own stylesheet sits in a layer below the utilities,
+   so the Liquid Glass classes win over it. `components` is the layer the library injects into. */
+@layer theme, legacy, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./style.css" layer(legacy);
+@import "tailwindcss/utilities.css" layer(utilities);
+@custom-variant dark (&:where(.dark, .dark *));
+/* The app's root font is 15 px; the kit's sizes are in px (a 48 px row is 48 px). */
+@theme { --spacing: 4px; }

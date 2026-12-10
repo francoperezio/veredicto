@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { User, api } from "../api";
 import { short } from "../cards";
 import { memoTx } from "../wallet";
+import { Button } from "../ui";
 
 // What the freeze needs from a wallet: who signs, and a way to sign and send the Memo.
 export type Signer = { address: string; signMemo: (memo: string, memoProgram: string, cluster: string) => Promise<string> };
@@ -80,8 +81,8 @@ function Block({ cluster, user, onUser, onSigner }: Omit<Props, "appId">) {
     <div className="account signin">
       <small>Sign in to create and test strategies.</small>
       {failed
-        ? <><small className="error" role="alert">Could not sign in: {failed}</small><button onClick={signOut}>Start over</button></>
-        : <button id="sign-in" disabled={!ready || authenticated} onClick={() => login()}>{authenticated ? "Signing in…" : "Sign in"}</button>}
+        ? <><small className="error" role="alert">Could not sign in: {failed}</small><Button onClick={signOut}>Start over</Button></>
+        : <Button id="sign-in" disabled={!ready || authenticated} onClick={() => login()}>{authenticated ? "Signing in…" : "Sign in"}</Button>}
     </div>
   );
 }
