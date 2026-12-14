@@ -6,7 +6,10 @@ __pycache__/
 .pytest_cache/
 node_modules/
 web/dist/
-data/
+data/*
+!data/snapshots/
+data/snapshots/*
+!data/snapshots/main/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

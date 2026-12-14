@@ -1,1 +1,9 @@
-{"crons": [{"path": "/api/runs/tick", "schedule": "0 5 * * *"}]}
+{
+  "crons": [
+    {
+      "path": "/api/runs/tick",
+      "schedule": "0 5 * * *"
+    }
+  ],
+  "buildCommand": "cd web && npx --yes pnpm@9 install --frozen-lockfile && npx --yes pnpm@9 build"
+}
