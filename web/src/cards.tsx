@@ -1,4 +1,5 @@
-import { Counters, Exploration, FreezeCard, Metrics, RuleCard, Scope } from "./api";
+import { PoolExplorer } from "./Explore";
+import { Counters, Exploration, Finding, FreezeCard, Metrics, RuleCard, Scope } from "./api";
 import { KV, Stat, StatRow } from "./ui";
 
 export const day = (iso: string) => iso.slice(0, 10);
@@ -33,45 +34,85 @@ export function RuleCardView({ card, children }: { card: RuleCard; children?: Re
   );
 }
 
-function Curve({ points }: { points: { ts: number; net_pnl_usd: number }[] }) {
+type Point = { ts: number; net_pnl_usd: number };
+
+// The curve stretches to its box, so the scale and the end values are text beside it, at a size that reads on a phone.
+function Curve({ points, prev }: { points: Point[]; prev?: Point[] }) {
   if (points.length < 2) return <p className="hint">Not enough days to draw the curve.</p>;
-  const W = 640, H = 180, P = 6;
-  const ys = points.map((p) => p.net_pnl_usd);
-  const lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), span = hi - lo || 1;
-  const x = (i: number) => P + (i / (points.length - 1)) * (W - 2 * P);
-  const y = (v: number) => P + (1 - (v - lo) / span) * (H - 2 * P);
+  const ys = points.map((p) => p.net_pnl_usd), before = prev && prev.length > 1 ? prev.map((p) => p.net_pnl_usd) : null;
+  const lo = Math.min(0, ...ys, ...(before ?? [])), hi = Math.max(0, ...ys, ...(before ?? [])), span = hi - lo || 1;
+  const y = (v: number) => 4 + (1 - (v - lo) / span) * 92;
+  const path = (vs: number[]) => vs.map((v, i) => `${(i / (vs.length - 1)) * 100},${y(v)}`).join(" ");
   const last = ys[ys.length - 1];
+  const ticks = [hi, 0, lo].filter((v, i, all) => all.indexOf(v) === i && (v === 0 || Math.abs(v) / span > 0.12));   // a tick too close to zero would sit on it
   return (
     <figure className="curve">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Net result on the development period, ending at ${usd(last)}`}>
-        <line x1={P} x2={W - P} y1={y(0)} y2={y(0)} className="zero" />
-        <polyline points={points.map((p, i) => `${x(i)},${y(p.net_pnl_usd)}`).join(" ")} className={last >= 0 ? "line up" : "line down"} />
-      </svg>
+      <div className="plot">
+        <div className="yaxis" aria-hidden="true">{ticks.map((v) => <span key={v} style={{ top: `${y(v)}%` }}>{usd(v)}</span>)}</div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+          aria-label={`Net result on the development period, ending at ${usd(last)}${before ? `. The previous rule ended at ${usd(before[before.length - 1])}` : ""}`}>
+          <line x1="0" x2="100" y1={y(0)} y2={y(0)} className="zero" />
+          {before && <polyline points={path(before)} className="line before" />}
+          <polyline points={path(ys)} className={last >= 0 ? "line up" : "line down"} />
+        </svg>
+      </div>
+      {before && <p className="legend"><span><i className={last >= 0 ? "key up" : "key down"} />This rule <strong>{usd(last)}</strong></span><span><i className="key before" />Previous rule <strong>{usd(before[before.length - 1])}</strong></span></p>}
       <figcaption>Net result in USD, one point per day, costs included · {day(new Date(points[0].ts * 1000).toISOString())} to {day(new Date(points[points.length - 1].ts * 1000).toISOString())}</figcaption>
     </figure>
   );
 }
 
-export function MetricsRow({ m }: { m: Metrics }) {
-  const items: [string, string][] = [
-    ["Trades", String(m.trades)],
-    ["Return on capital", pct(m.period_return)],
-    ["Net result", usd(m.net_pnl_usd)],
-    ["Max drawdown", pct(m.max_drawdown)],
-    ["Winning trades", `${(m.win_rate * 100).toFixed(0)}%`],
-    ["Trades in dead pools", String(m.trades_in_dead_pools)],
-    ["Costs", usd(m.costs_usd.fees + m.costs_usd.impact + m.costs_usd.network)],
+const costs = (m: Metrics) => m.costs_usd.fees + m.costs_usd.impact + m.costs_usd.network;
+
+export function MetricsRow({ m, prev }: { m: Metrics; prev?: Metrics }) {
+  const items: [string, (m: Metrics) => string][] = [
+    ["Trades", (m) => String(m.trades)],
+    ["Return on capital", (m) => pct(m.period_return)],
+    ["Net result", (m) => usd(m.net_pnl_usd)],
+    ["Max drawdown", (m) => pct(m.max_drawdown)],
+    ["Winning trades", (m) => `${(m.win_rate * 100).toFixed(0)}%`],
+    ["Trades in dead pools", (m) => String(m.trades_in_dead_pools)],
+    ["Costs", (m) => usd(costs(m))],
   ];
-  return <StatRow>{items.map(([k, v]) => <Stat key={k} size="md" label={k} value={v} />)}</StatRow>;
+  return <StatRow>{items.map(([k, f]) => <Stat key={k} size="md" label={k} value={f(m)} caption={prev && f(prev) !== f(m) ? `was ${f(prev)}` : undefined} />)}</StatRow>;
 }
 
-export function ExplorationView({ e }: { e: Exploration }) {
+/** `children` is what went wrong: it sits right under the numbers, before the pools. */
+export function ExplorationView({ e, prev, children }: { e: Exploration; prev?: Exploration; children?: React.ReactNode }) {
   return (
     <section className="card">
       <p className="badge warn">{e.label}</p>
       <h3>Development period · {day(e.period.from)} to {day(e.period.to)}</h3>
-      <Curve points={e.equity_curve} />
-      <MetricsRow m={e.metrics} />
+      <Curve points={e.equity_curve} prev={prev?.equity_curve} />
+      <MetricsRow m={e.metrics} prev={prev?.metrics} />
+      {children}
+      <p className="hint" id="dead-pools-note"><strong>Dead pools</strong> are pools that had stopped trading by the end of the data: no trades for days, or a weekly volume down to a fraction of their best week. The rule could not know that when it bought them. Most backtests leave them out and look better for it, so here they stay in: {e.metrics.trades_in_dead_pools} of this rule's {e.metrics.trades} trades were in them.</p>
+      {e.pools && e.pools.length > 0 && <PoolExplorer pools={e.pools} />}
+    </section>
+  );
+}
+
+export const STEP_NAMES = ["Setup", "Buy when", "Sell", "Size"];
+
+/** Where the run lost its money, each finding with the step of the rule that holds the lever. `live` is false on an old
+ *  result: the card stays as a record and its buttons are off. */
+export function Diagnosis({ findings, lost, nextRule, live, busy, canAsk, onFinding, onStep }: {
+  findings: Finding[]; lost: boolean; nextRule: number; live: boolean; busy: boolean; canAsk: boolean; onFinding: (f: Finding) => void; onStep: (step: number) => void }) {
+  return (
+    <section className="diagnosis" id={live ? "diagnosis" : undefined}>
+      <h3>{findings.length === 0 ? "Change a step" : lost ? "What went wrong" : "What to check before freezing"}</h3>
+      {findings.length > 0 && <p className="hint">Each line is a sum over this run's own trades. Nothing was simulated again.</p>}
+      {live && <p className="cost">A change makes a new rule: it would be number <strong>{nextRule}</strong> tried in this study, and the report shows that count.</p>}
+      {findings.length > 0 && <ol className="findings">{findings.map((f, i) => (
+        <li key={f.kind}>
+          <p className="head"><strong>{f.title}</strong><span className="badge">{STEP_NAMES[f.step]}</span></p>
+          <p>{f.detail}</p>
+          <button type="button" id={live ? `finding-${i}` : undefined} className={lost && i === 0 ? "primary" : undefined} disabled={!live || busy} onClick={() => onFinding(f)}>{f.change?.label ?? `Open "${STEP_NAMES[f.step]}"`}</button>
+        </li>))}
+      </ol>}
+      {findings.length > 0 && <p className="or">Or change a step yourself</p>}
+      <div className="actions steps">{STEP_NAMES.map((s, i) => <button type="button" key={s} id={live ? `step-${i}` : undefined} disabled={!live || busy} onClick={() => onStep(i)}>{s}</button>)}</div>
+      {canAsk && findings.length > 0 && <p className="hint closing">For more detail, ask in the box below and the answer comes as a chart: which hours lose the most?</p>}
     </section>
   );
 }

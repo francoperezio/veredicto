@@ -27,3 +27,46 @@ def fee_for(dex: str, api_fee_percentage: float | None = None) -> float:
     if api_fee_percentage is not None:
         return float(api_fee_percentage) / 100.0
     return DEX_FEE.get(dex, DEFAULT_FEE)
+
+
+# --- measured fee per pool (used by engine.majors) ----------------------------------------------
+# Coingecko still returns pool_fee_percentage = null (re-checked 2026-12-14 on the top Solana
+# pools), so the tier of a pool is read from the public API of its own DEX.
+FEE_URL = {
+    "orca": "https://api.orca.so/v2/solana/pools/{address}",
+    "raydium": "https://api-v3.raydium.io/pools/info/ids?ids={address}",
+    "raydium-clmm": "https://api-v3.raydium.io/pools/info/ids?ids={address}",
+    "meteora": "https://dlmm.datapi.meteora.ag/pools/{address}",
+}
+
+
+def parse_fee(dex: str, payload: dict) -> float | None:
+    """Fee as a fraction per leg out of a DEX API answer. None when the answer does not carry it."""
+    try:
+        if dex == "orca":                       # feeRate in millionths: 400 is 0.04%
+            fee = float(payload["data"]["feeRate"]) / 1e6
+        elif dex in ("raydium", "raydium-clmm"):  # feeRate already a fraction
+            fee = float(payload["data"][0]["feeRate"])
+        elif dex == "meteora":                  # DLMM: base fee in percent plus a variable part in volatile hours.
+            fee = float(payload["pool_config"]["base_fee_pct"]) / 100
+            volume = float((payload.get("volume") or {}).get("24h") or 0)
+            if volume > 0:                      # the higher of the base and what the pool charged over 24 h
+                fee = max(fee, float(payload["fees"]["24h"]) / volume)
+        else:
+            return None
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+    return fee if 0 < fee < 0.05 else None
+
+
+def measured_fee(dex: str, address: str, fetch) -> tuple[float, str]:
+    """(fee, source). source is "<dex>-api" when the DEX answered, "default" when the table was used.
+    fetch(url) returns the parsed JSON, or raises."""
+    if dex in FEE_URL:
+        try:
+            fee = parse_fee(dex, fetch(FEE_URL[dex].format(address=address)))
+        except Exception:  # a DEX API that is down must not stop the build: the pool keeps the default, marked
+            fee = None
+        if fee is not None:
+            return fee, f"{dex.split('-')[0]}-api"
+    return fee_for(dex), "default"

@@ -110,7 +110,8 @@ COLUMNS = ("owner_key TEXT NOT NULL DEFAULT ''",      # hash of the access key t
            "inherited_hashes_json TEXT")              # rules tried in its ancestors that have no exploration row
 USER_COLUMNS = ("wallet TEXT",                         # the person's Solana wallet (Privy's embedded one)
                 "funded_at INTEGER")                   # when the server sent it devnet SOL; once per account
-ADDED = [("studies", c) for c in COLUMNS] + [("users", c) for c in USER_COLUMNS]
+RUN_COLUMNS = ("pools_meta_json TEXT",)            # address, dex, name, fee of the pools watched; NULL in runs older than the column
+ADDED = [("studies", c) for c in COLUMNS] + [("users", c) for c in USER_COLUMNS] + [("runs", c) for c in RUN_COLUMNS]
 
 class LimitReached(Exception):
     """More than 30 explorations of one study in one hour."""
@@ -447,11 +448,12 @@ def user_of_key(db, key_hash: str) -> dict | None:
 # --- paper runs: the last computed state of each; engine/live.py recomputes it from scratch on every tick ---
 
 def create_run(db, study_id: str, rule: dict, rule_sha256: str, feed: str, pools: list[str], started_at: int, ends_at: int,
-               capital_usd: float) -> str:
+               capital_usd: float, pools_meta: list[dict] | None = None) -> str:
     rid = uuid.uuid4().hex[:12]
-    db.execute("""INSERT INTO runs (id, study_id, rule_json, rule_sha256, feed, pools_json, started_at, ends_at, capital_usd, balance_usd)
-                  VALUES (?,?,?,?,?,?,?,?,?,?)""",
-               (rid, study_id, json.dumps(rule), rule_sha256, feed, json.dumps(pools), started_at, ends_at, capital_usd, capital_usd))
+    db.execute("""INSERT INTO runs (id, study_id, rule_json, rule_sha256, feed, pools_json, started_at, ends_at, capital_usd, balance_usd, pools_meta_json)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+               (rid, study_id, json.dumps(rule), rule_sha256, feed, json.dumps(pools), started_at, ends_at, capital_usd, capital_usd,
+                json.dumps(pools_meta) if pools_meta else None))
     db.commit()
     return rid
 
@@ -459,6 +461,7 @@ def create_run(db, study_id: str, rule: dict, rule_sha256: str, feed: str, pools
 def _run(row) -> dict:
     r = dict(row)
     r["rule"], r["pools"], r["detail"] = json.loads(r.pop("rule_json")), json.loads(r.pop("pools_json")), json.loads(r.pop("detail_json"))
+    r["pools_meta"] = json.loads(r.pop("pools_meta_json", None) or "null")
     return r
 
 

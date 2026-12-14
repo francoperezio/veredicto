@@ -55,6 +55,35 @@ def test_h3_1_orders_execute_at_the_next_open():
     assert all(t.entry_ts == t.signal_ts + 2 * HOUR for t in r2.trades)
 
 
+def _first(prep, **kw):
+    r = simulate.run(prep, **kw)
+    t = r.trades[0]
+    return (t.entry_ts, t.entry_price, t.notional_usd, t.size_capped), r.skipped
+
+
+def test_h3_1_execution_bar_does_not_change_the_entry():
+    """The order goes out at the open of bar e: whether it is sent and its size depend on bar e - 1 and
+    earlier. Here the signal is bar 3 and e is bar 4; bar 4 goes thin, or silent, without any effect."""
+    def volumes(**bars):
+        v = np.full(27, 1_000_000.0)
+        for i, x in bars.items():
+            v[int(i[1:])] = x
+        return v
+
+    base, skipped = _first(_hand_case(volume=volumes(), max_pct_bar_volume=1))
+    assert base == (synthetic.T0 + 4 * HOUR, 1.1, 100.0, False)
+    for later in (volumes(b4=50.0), volumes(b4=0.0), volumes(b4=0.0, b5=0.0, b6=3.0)):
+        assert _first(_hand_case(volume=later, max_pct_bar_volume=1))[0] == base
+    # the size comes from the bar before the order: 1% of the 400 USD of bar 3
+    capped, _ = _first(_hand_case(volume=volumes(b3=400.0), max_pct_bar_volume=1))
+    assert capped == (synthetic.T0 + 4 * HOUR, 1.1, 4.0, True)
+    assert skipped["no_volume_before_execution"] == 0
+    # with one more bar of delay the order goes at the open of bar 5, and bar 4 was silent: not sent
+    r = simulate.run(_hand_case(volume=volumes(b4=0.0)), costs=Costs().delayed())
+    assert r.skipped["no_volume_before_execution"] == 1
+    assert all(t.entry_ts > synthetic.T0 + 5 * HOUR for t in r.trades)
+
+
 # --- H3.2 a pool that dies with an open position is liquidated at zero ------------------------
 
 def test_h3_2_forced_liquidation_when_pool_dies():
@@ -111,6 +140,27 @@ def test_h3_5_hand_computed_trade():
     expected = tokens * 1.3 * (1 - f) - 100 - 0.20     # fee on the way out, two network fees
     assert np.isclose(t.net_pnl, expected, atol=1e-12)
     assert np.isclose(t.price_pnl, 100 * (1.3 / 1.1 - 1))
+
+
+def test_h3_5_open_position_is_marked_at_what_selling_would_leave():
+    """Bought at the open of bar 4, sold at the open of bar 7. While it is open, the curve at each close
+    is the result of selling there: exit fee, impact and the second network fee are already taken."""
+    f = 0.0025
+    r = simulate.run(_hand_case(), costs=Costs(impact_y=0.0))
+    tokens = 100 * (1 - f) / 1.1
+    assert np.allclose(r.equity[:4], 0)
+    assert np.allclose(r.equity[4:7], tokens * np.array([1.1, 1.2, 1.3]) * (1 - f) - 100 - 0.20, atol=1e-12)
+    assert np.isclose(r.equity[4], -100 * (1 - (1 - f) ** 2) - 0.20)      # a round trip at the same price costs both legs
+    # with impact: bar 7 opens at the close of bar 6 and no data arrives in between, so the mark at the
+    # close of bar 6 is the realised result, and every mark is below the value before selling costs
+    prep, costs = _hand_case(volume=2000.0), Costs()
+    r = simulate.run(prep, costs=costs)
+    t = r.trades[0]
+    assert t.impact > 0.5 and np.isclose(r.equity[6], t.net_pnl, atol=1e-12) and np.allclose(r.equity[7:], t.net_pnl)
+    tokens = 100 * (1 - f - float(simulate._impact(costs, prep, 0, 4, 100))) / 1.1
+    value = tokens * prep.pools[0].close[4:7]
+    assert np.all(r.equity[4:7] < value * (1 - f) - 100 - 0.20)
+    assert np.allclose(r.equity[4:7], value * (1 - f - simulate._impact(costs, prep, 0, np.array([5, 6, 7]), value)) - 100 - 0.20)
 
 
 def test_h3_5_costs_add_up_to_net_pnl():

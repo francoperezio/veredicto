@@ -59,6 +59,8 @@ uv run python -m engine.costs_validation --path data/snapshots/main      # check
 make serve                                                 # http://localhost:8000 on the full snapshot
 ```
 
+**Majors.** `make majors` builds a second snapshot in `data/majors/snapshots/majors`: the top Solana pools by 24h volume today (SOL/USDC, cbBTC, WBTC, JUP and the like) plus xStocks pools (tokenized stocks), about 100 in all, with the swap fee of each pool read from its DEX's own public API instead of the per-DEX table. Serve it with `VEREDICTO_SNAPSHOT=data/majors/snapshots/majors make serve`. Every pool in it was picked because it is big today, so all are survivors: the snapshot's manifest says so and every report on it lists that first among its limitations. The main snapshot stays the one free of that bias.
+
 A report from the command line, no server: `uv run python -m engine.verdict --rule examples/volume_spike.json --path fixtures --seed 1`.
 
 ## How CoinGecko API is used
@@ -96,12 +98,13 @@ Studies made by the agent appear in the web app under the same key. With `PRIVY_
 
 ## Runs
 
-A paper run follows a study's rule on prices that keep arriving: real prices, simulated money, no order is ever sent. Start one from a study (`POST /api/studies/{id}/runs` with `{"duration_hours": 24 | 72 | 168}`, or the MCP tool `start_run`); it keeps its own copy of the rule, watches the 40 most traded live pools of the rule's DEXes and ends on its own.
+A paper run follows a study's rule on prices that keep arriving: real prices, simulated money, no order is ever sent. Start one from a study (`POST /api/studies/{id}/runs` with `{"duration_hours": 24 | 72 | 168}`, or the MCP tool `start_run`); it keeps its own copy of the rule, watches the 40 pools of the rule's DEXes with the most volume in the last 24 hours, asked from CoinGecko when it starts (offline, or if that call fails, the snapshot's most traded), and ends on its own. Every trade shows its order size, swap fee, price impact and network cost.
 
 - **Same engine.** On every tick the run is recomputed from scratch with the simulator and the cost model of the backtest, over the closed bars since it started (`engine/live.py`). Nothing incremental is stored, so a missed tick loses nothing and a repeated one changes nothing. Positions still open are marked to market, net of the cost of selling now.
 - **Background.** `GET /api/runs/tick` advances every running run and needs `Authorization: Bearer $CRON_SECRET`. `vercel.json` calls it once a day and `.github/workflows/tick.yml` every 15 minutes (repo secret `CRON_SECRET`, repo variable `VEREDICTO_URL`); reading a study's runs also catches them up.
 - **Prices.** CoinGecko pool OHLCV when `COINGECKO_API_KEY` is set: one call per pool, and only when a new bar has closed. With `SOLANA_CLUSTER=offline` the last 30 days of the snapshot are replayed as if live (`VEREDICTO_REPLAY_SPEED=3600` plays an hour per second).
-- **Limits.** Pools born after the snapshot are not watched, three running runs per access key, and a paper run is not a verdict: it says what the rule did since you pressed start.
+- **History that stays put.** Indicators warm up on a fixed 800 hours before the start, fetched up to the run's own last bar, so a later tick never rewrites an earlier one. A rule that needs more history than that (an indicator window over 800 bars at 1h or 200 at 4h, or a pool-age limit over 800 hours) is refused at start with the reason.
+- **Limits.** The pools are picked once, at start; pool age counts from the first candle of the warm-up; fees of pools outside the snapshot come from the per-DEX table; three running runs per access key; and a paper run is not a verdict: it says what the rule did since you pressed start.
 
 ## Run the checks
 
@@ -130,7 +133,7 @@ Each milestone of the spec has criteria, and each criterion has tests named afte
 
 ## What it does not do
 
-It does not execute or sign trades: runs are paper runs. Liquidity is approximated by traded volume and price impact by a square-root model; candles are hourly; a pool the data source never listed is missing. One period and one data source: a rule that holds here is not a promise about the future. The report lists these limits next to its numbers.
+It does not execute or sign trades: runs are paper runs. Liquidity is approximated by traded volume and price impact by a square-root model; candles are hourly; a pool the data source never listed is missing. An order is sized with the volume of the bar before it, never its own. Not modelled: the extra swap when a pool is quoted in SOL, MEV, failed transactions and priority fees above the fixed network cost; dynamic fees are taken at the table's or the measured day's value. The engine version in a commitment is a fingerprint of the engine's source; commitments made on the hosted service before 2026-12-15 carry `unknown` instead. One period and one data source: a rule that holds here is not a promise about the future. The report lists these limits next to its numbers.
 
 ## Phase 2
 

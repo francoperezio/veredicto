@@ -1,5 +1,9 @@
 """H13 · paper runs: a rule followed on prices that keep arriving, with the engine of the backtest.
 The feed replays the end of the fixture snapshot and the clock is in the test's hands."""
+import math
+import sqlite3
+
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -95,6 +99,9 @@ def test_h13_2_a_run_equals_the_simulation_of_the_same_bars(client, study, examp
     detail = client.get(f"/api/runs/{run['id']}").json()
     assert [(t["pool"], t["entry_ts"], t["net_pnl"]) for t in detail["trades"]] == [(t.pool, t.entry_ts, t.net_pnl) for t in expected.trades]
     assert all(t["name"] and t["dex"] for t in detail["trades"])
+    assert [(t["fees"], t["impact"], t["network"], t["size_capped"]) for t in detail["trades"]] == \
+        [(t.fees, t.impact, t.network, t.size_capped) for t in expected.trades]          # the costs travel with every trade
+    assert all(t["fees"] > 0 and t["network"] > 0 for t in detail["trades"])
     assert [ts for ts, _ in detail["equity"]] == [T0 + i * HOUR for i in range(48)]
     assert detail["equity"][-1][1] == pytest.approx(now["balance_usd"]) and detail["skipped"] == expected.skipped
 
@@ -204,3 +211,94 @@ def test_h13_8_the_run_keeps_its_own_copy_of_the_rule(client, study, example, cl
     assert now["capital_usd"] == 1000 and now["balance_usd"] == pytest.approx(1000 + direct(example, 48).net_pnl)
     assert "after 24 bars" in now["plain_text"]
     assert start(client, study)["rule_sha256"] == parse(edited).sha256()            # a new run takes the rule as it is now
+
+
+# --- the live feed: a fixed window of history, and pools picked from the API on the day the run starts ---
+
+NEW = "NewPoolBornAfterTheSnapshot1111111111111111"
+
+
+class FakeCg:
+    """Answers like the CoinGecko client: hourly candles newest first, 1000 at most, up to the bar still forming
+    (`before_timestamp` is inclusive, as measured on the real API), and a megafilter listing."""
+
+    def __init__(self, clock, listing=(), fail=False):
+        self.clock, self.listing, self.fail, self.filters = clock, list(listing), fail, None
+
+    def ohlcv(self, address, limit=1000, before_timestamp=None):
+        top = min(before_timestamp or self.clock["t"], self.clock["t"]) // HOUR
+        bar = lambda h: 1 + 0.3 * math.sin(h / 6)                      # noqa: E731
+        return [[h * HOUR, bar(h - 1), max(bar(h - 1), bar(h)), min(bar(h - 1), bar(h)), bar(h), 500_000 if h % 13 == 0 else 50_000]
+                for h in range(top, top - limit, -1)]
+
+    def megafilter(self, page=1, **filters):
+        if self.fail:
+            raise RuntimeError("api down")
+        self.filters = filters
+        return self.listing if page == 1 else []
+
+
+def listed_pool(address, dex, name):
+    return {"attributes": {"address": address, "name": name, "pool_fee_percentage": None, "volume_usd": {"h24": "1000000"}},
+            "relationships": {"dex": {"data": {"id": dex}}}}
+
+
+def test_h13_9_the_history_of_a_run_does_not_slide(example):
+    """The same window read days later, when newer candles exist and older ones no longer fit in a call, is the same
+    window: what a tick showed cannot be rewritten by a later one."""
+    rule, pools, clock = parse(example), pd.DataFrame([{"address": NEW, "dex": "orca", "name": "NEW / SOL", "fee": 0.003}]), {"t": T0 + 50 * HOUR}
+    since, now = T0 - live.WARMUP, T0 + 50 * HOUR
+    then = live.CoingeckoFeed(FakeCg(clock)).candles([NEW], since, now)
+    clock["t"] = T0 + 400 * HOUR                                        # the newest 1000 candles now start after `since`
+    feed = live.CoingeckoFeed(FakeCg(clock))
+    later, at_the_end = feed.candles([NEW], since, now), feed.candles([NEW], since, T0 + live.MAX_RUN_HOURS * HOUR)
+    assert then.ts.min() == since and then.ts.max() == now - HOUR and then.reset_index(drop=True).equals(later.reset_index(drop=True))
+    assert at_the_end.ts.min() == since and at_the_end[at_the_end.ts < now].reset_index(drop=True).equals(then.reset_index(drop=True))
+    out = live.evaluate(rule, pools, then, T0, now, COSTS)
+    assert out["trades"] and out == live.evaluate(rule, pools, later, T0, now, COSTS)
+
+
+def test_h13_9_a_rule_that_needs_more_history_than_the_warm_up_is_refused(client, example):
+    def with_window(w, timeframe="1h", **universe):
+        cond = {**example["entry"]["conditions"][0], "window": w}
+        return {**example, "timeframe": timeframe, "universe": {**example["universe"], **universe},
+                "entry": {**example["entry"], "conditions": [cond]}}
+
+    assert live.warmup_problem(parse(example)) is None and live.warmup_problem(parse(with_window(150, "4h"))) is None
+    for rule in (with_window(900), with_window(250, "4h"), with_window(24, min_pool_age_hours=1000), with_window(24, max_pool_age_hours=1000)):
+        sid = client.post("/api/studies", json={}).json()["id"]
+        assert client.post(f"/api/studies/{sid}/messages", json={"kind": "rule", "rule": rule}).status_code == 200
+        refused = client.post(f"/api/studies/{sid}/runs", json={"duration_hours": 24})
+        assert refused.status_code == 422 and "paper run" in refused.json()["detail"]["message"]
+        assert listed(client, sid) == []
+
+
+def test_h13_10_a_live_run_watches_the_pools_trading_today(db_path, chain, example, clock):
+    cg = FakeCg(clock, [listed_pool(NEW, "orca", "NEW / SOL"), listed_pool("SomeOtherDex1", "not-in-the-rule", "X / Y")])
+    c = TestClient(create_app(FIXTURES_DIR, db_path, chain, llm=None, feed=live.CoingeckoFeed(cg), now=lambda: clock["t"]))
+    sid = c.post("/api/studies", json={}).json()["id"]
+    c.post(f"/api/studies/{sid}/messages", json={"kind": "rule", "rule": example})
+    assert NEW not in set(SNAP.pools.address)
+    run = start(c, sid, hours=72)
+    assert run["feed"] == "coingecko" and run["pools"] == 1
+    assert cg.filters == {"dexes": ",".join(example["universe"]["dexes"]), "sort": "h24_volume_usd_desc", "h24_volume_usd_min": 5000,
+                          "pool_created_hour_min": None, "pool_created_hour_max": None}     # 24 h old by the end of a 72 h run: no lower bound
+    clock["t"] = T0 + 60 * HOUR
+    trades = c.get(f"/api/runs/{listed(c, sid)[0]['id']}").json()["trades"]
+    assert trades and all((t["pool"], t["name"], t["dex"]) == (NEW, "NEW / SOL", "orca") for t in trades)   # metadata stored with the run
+    assert all(t["fees"] == pytest.approx(2 * 0.003 * t["notional_usd"], rel=0.2) for t in trades if not t["open"])
+
+
+def test_h13_10_the_pick_falls_back_to_the_snapshot(example, clock):
+    rule = parse(example)
+    for feed in (live.CoingeckoFeed(FakeCg(clock, fail=True)), live.ReplayFeed(SNAP, T0)):
+        pools = live.pick(feed, SNAP, rule, 24)
+        assert [p["address"] for p in pools] == live.pick_pools(SNAP, rule) and all(p["dex"] and p["fee"] > 0 for p in pools)
+
+
+def test_h13_10_a_run_stored_before_the_pool_metadata_still_ticks(client, study, example, clock, db_path):
+    start(client, study)
+    with sqlite3.connect(db_path) as db:                                # a row as production has them today
+        assert db.execute("UPDATE runs SET pools_meta_json = NULL").rowcount == 1
+    clock["t"] = T0 + 48 * HOUR
+    assert listed(client, study)[0]["balance_usd"] == pytest.approx(1000 + direct(example, 48).net_pnl)

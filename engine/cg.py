@@ -48,6 +48,9 @@ class Coingecko:
     def megafilter(self, page: int = 1, **filters) -> list[dict]:
         return self.get("/onchain/pools/megafilter", networks=NETWORK, page=page, **filters).get("data", [])
 
+    def search_pools(self, query: str) -> list[dict]:
+        return self.get("/onchain/search/pools", query=query, network=NETWORK).get("data", [])
+
     def pool(self, address: str) -> dict:
         return self.get(f"/onchain/networks/{NETWORK}/pools/{address}")["data"]
 

@@ -8,6 +8,7 @@ import logging
 import os
 from typing import Literal
 
+import pandas as pd
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
@@ -42,8 +43,9 @@ def router(db, snap, costs, feed, clock, own, owner_of) -> APIRouter:
         first, end = live.window(rule, run["started_at"], upto)
         if end > first and end - rule.bar_seconds != run["last_bar_ts"]:
             candles = feed.candles(run["pools"], run["started_at"] - live.WARMUP, end)
-            store.save_tick(db, run["id"], live.evaluate(rule, snap.pools[snap.pools.address.isin(run["pools"])], candles,
-                                                         run["started_at"], upto, costs), now)
+            # runs older than the stored metadata watch snapshot pools
+            pools = pd.DataFrame(run["pools_meta"]) if run["pools_meta"] else snap.pools[snap.pools.address.isin(run["pools"])]
+            store.save_tick(db, run["id"], live.evaluate(rule, pools, candles, run["started_at"], upto, costs), now)
         if stop or now >= run["ends_at"]:
             store.finish_run(db, run["id"], "finished" if now >= run["ends_at"] else "stopped", upto)
         return store.get_run(db, run["id"])
@@ -75,8 +77,14 @@ def router(db, snap, costs, feed, clock, own, owner_of) -> APIRouter:
         if len(store.running_runs(db, owner)) >= MAX_RUNNING:
             raise HTTPException(429, f"limit of {MAX_RUNNING} running runs reached: stop one first")
         rule, now = parse(s["rule"]), clock()
-        rid = store.create_run(db, sid, s["rule"], rule.sha256(), feed.name, live.pick_pools(snap, rule), now,
-                               now + body.duration_hours * 3600, rule.sizing.notional_usd * rule.sizing.max_open_positions)
+        pools = None
+        problem = live.warmup_problem(rule)
+        if not problem and not (pools := live.pick(feed, snap, rule, body.duration_hours)):
+            problem = "no pool in this rule's universe is trading right now"
+        if problem:
+            raise HTTPException(422, {"message": problem, "errors": [{"field": "rule", "message": problem}]})
+        rid = store.create_run(db, sid, s["rule"], rule.sha256(), feed.name, [p["address"] for p in pools], now,
+                               now + body.duration_hours * 3600, rule.sizing.notional_usd * rule.sizing.max_open_positions, pools)
         return view(store.get_run(db, rid))
 
     @r.get("/api/studies/{sid}/runs")

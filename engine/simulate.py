@@ -65,7 +65,7 @@ class Trade:
 @dataclass
 class Result:
     trades: list[Trade]
-    equity: np.ndarray        # mark-to-market net PnL in USD at the close of each bar of [lo, hi)
+    equity: np.ndarray        # net PnL in USD at the close of each bar of [lo, hi), open positions net of selling
     capital: float
     lo: int
     hi: int
@@ -132,16 +132,17 @@ def prepare(panel: Panel, rule: Rule) -> Prepared:
     return Prepared(panel, rule, pools, signals, v24s, sigmas, np.array([dead_all[p.address] for p in pools], bool))
 
 
-def _impact(costs: Costs, prep: Prepared, k: int, j: int, order_usd: float) -> float:
-    """Price impact of an order executed at pool bar j, using only data up to bar j - 1."""
-    if costs.impact_y == 0 or j == 0:
-        return 0.0
+def _impact(costs: Costs, prep: Prepared, k: int, j, order_usd):
+    """Price impact of an order executed at pool bar j >= 1, using only data up to bar j - 1.
+    j and order_usd may be arrays (one order per bar). A pool with no volume in the 24h before the
+    order gets the worst case: the volume of bar j itself is not known when the order goes out."""
+    j = np.asarray(j)
+    if costs.impact_y == 0:
+        return np.zeros(j.shape)
     v = prep.volume_24h[k][j - 1]
-    if v <= 0:
-        v = prep.pools[k].volume[j]
-    if v <= 0:
-        return MAX_IMPACT
-    return float(min(costs.impact_y * prep.sigma_daily[k][j - 1] * np.sqrt(order_usd / v), MAX_IMPACT))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        x = costs.impact_y * prep.sigma_daily[k][j - 1] * np.sqrt(order_usd / v)
+    return np.where(v > 0, np.minimum(x, MAX_IMPACT), MAX_IMPACT)
 
 
 def _find_exit(p: PoolSeries, e: int, end: int, rule: Rule, per_day: int) -> tuple[int, float, str]:
@@ -157,7 +158,8 @@ def _find_exit(p: PoolSeries, e: int, end: int, rule: Rule, per_day: int) -> tup
     take = pe * (1 + x.take_profit_pct / 100) if x.take_profit_pct else None
     trail = x.trailing_stop_pct / 100 if x.trailing_stop_pct else None
     silence_limit = LIQUIDATION_DAYS * per_day
-    peak, last_traded, time_bar = pe, e, e + x.max_bars
+    # an entry into a silent bar: the silence is counted from the last bar that did trade
+    peak, last_traded, time_bar = pe, (e if p.volume[e] > 0 else e - 1), e + x.max_bars
     for j in range(e, end):
         traded = p.volume[j] > 0
         if not traded:
@@ -196,8 +198,9 @@ def run(prep: Prepared, lo: int = 0, hi: int | None = None, costs: Costs = Costs
     hi = panel.n_bars if hi is None else hi
     per_day, size = panel.bars_per_day, rule.sizing
     sigs = prep.signals if signals is None else signals
-    skipped = {"position_limit": 0, "pool_busy": 0, "no_volume_at_execution": 0, "order_too_small": 0, "no_capital": 0}
+    skipped = {"position_limit": 0, "pool_busy": 0, "no_volume_before_execution": 0, "order_too_small": 0, "no_capital": 0}
     capital = size.notional_usd * size.max_open_positions
+    assert costs.delay_bars >= 1, "an order cannot execute in the bar of its own signal"
     cash = capital                         # the account: orders are funded from it, results come back to it
 
     candidates = []                       # (grid bar of the signal, -rank, address, pool index, pool bar)
@@ -233,10 +236,12 @@ def run(prep: Prepared, lo: int = 0, hi: int | None = None, costs: Costs = Costs
         if len(open_heap) >= size.max_open_positions:
             skipped["position_limit"] += 1
             continue
-        if p.volume[e] <= 0:
-            skipped["no_volume_at_execution"] += 1
+        # the order goes out at the open of bar e: bar e - 1 is the last one known, nothing of bar e is
+        known_volume = p.volume[e - 1]
+        if known_volume <= 0:
+            skipped["no_volume_before_execution"] += 1
             continue
-        cap = size.max_pct_bar_volume / 100 * p.volume[e]
+        cap = size.max_pct_bar_volume / 100 * known_volume
         notional = min(size.notional_usd, cap)
         if notional < MIN_ORDER_USD:
             skipped["order_too_small"] += 1
@@ -250,12 +255,12 @@ def run(prep: Prepared, lo: int = 0, hi: int | None = None, costs: Costs = Costs
         j, exit_price, reason = _find_exit(p, e, end, rule, per_day)
         fee = p.fee * costs.fee_mult
         entry_price = p.open[e]
-        i_in = _impact(costs, prep, k, e, notional)
+        i_in = float(_impact(costs, prep, k, e, notional))
         tokens = notional * max(1 - fee - i_in, 0.0) / entry_price
         forced = reason == "forced_liquidation"
         ratio = 0.0 if forced else exit_price / entry_price
         gross_exit = tokens * exit_price
-        i_out = 0.0 if forced else _impact(costs, prep, k, j, gross_exit)
+        i_out = 0.0 if forced else float(_impact(costs, prep, k, j, gross_exit))
         gross = notional * (ratio - 1)
         fees = notional * ratio * fee + gross_exit * fee
         impact = notional * ratio * i_in + gross_exit * i_out
@@ -270,9 +275,12 @@ def run(prep: Prepared, lo: int = 0, hi: int | None = None, costs: Costs = Costs
             fees=float(fees), impact=float(impact), network=float(network), net_pnl=float(net),
             size_capped=bool(cap < size.notional_usd), dead_pool=bool(prep.dead[k]), bars_held=int(j - e),
         ))
-        # mark to market: while open, value the tokens at each close; from the exit bar on, the net result
+        # mark to market: while open, what selling at each close would leave (exit fee, impact with the data
+        # up to that bar, second network transaction); from the exit bar on, the net result
         a, b = ge - lo, j + p.start - lo
-        equity[a:b] += tokens * p.close[e:j] - notional - costs.network_usd
+        value = tokens * p.close[e:j]
+        i_mark = _impact(costs, prep, k, np.arange(e, j) + 1, value)
+        equity[a:b] += value * (1 - fee - i_mark) - notional - 2 * costs.network_usd
         equity[b:] += net
         # an exit at the open frees the slot for entries at that same bar; an intrabar exit, from the next
         frees = j + p.start + (0 if reason == "time" else 1)

@@ -4,9 +4,9 @@
 """
 import argparse
 import dataclasses
+import hashlib
 import json
 import math
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,11 +39,13 @@ RUNS = {"final": 0}     # how many times the final period was actually computed 
 
 
 def engine_version() -> str:
-    try:
-        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True,
-                              check=True).stdout.strip()
-    except Exception:
-        return "unknown"
+    """Fingerprint of the engine's own source: it changes when the code that computes results changes,
+    and it is the same on a deployment without git (the hosted build used to report "unknown")."""
+    h = hashlib.sha256()
+    for f in sorted((ROOT / "engine").rglob("*.py")):
+        if "tests" not in f.parts:
+            h.update(f.relative_to(ROOT).as_posix().encode() + b"\0" + f.read_bytes())
+    return "e" + h.hexdigest()[:7]
 
 
 def split(lo: int, hi: int, bars_per_day: int) -> tuple[int, int, int]:
@@ -93,11 +95,20 @@ def annualize_return(period_return: float, days: int) -> float:
     return float((1 + period_return) ** (365 / max(days, 1)) - 1)
 
 
-def explore(prep: Prepared, lo: int, cut: int, costs: Costs = Costs()) -> dict:
-    """Exploratory run on the development period only. Never touches a bar at or after `cut`."""
+def explore(prep: Prepared, lo: int, cut: int, costs: Costs = Costs(), names: dict | None = None) -> dict:
+    """Exploratory run on the development period only. Never touches a bar at or after `cut`.
+    With `names`, the answer also carries the most traded pools with their candles and the rule's trades on them."""
     r = simulate.run(prep, lo, cut, costs)
     step = prep.panel.bars_per_day
+    pools = {}
+    if names is not None:
+        import dataclasses
+        from engine import preview                     # here, not at the top: preview is a view over this module's results
+        pools = {"pools": preview.pool_views(prep.panel, [dataclasses.asdict(t) for t in r.trades], names)}
+    from engine import diagnose
     return {
+        **pools,
+        "diagnosis": diagnose.findings(r.trades, prep.rule, names),
         "label": EXPLORATORY_LABEL,
         "period": {"from": _iso(prep.panel.ts(lo)), "to": _iso(prep.panel.ts(cut))},
         "metrics": metrics(r),

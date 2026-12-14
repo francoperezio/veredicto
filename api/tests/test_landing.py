@@ -27,7 +27,8 @@ def test_landing_sentence_gives_money_and_a_pool_to_draw(fake_llm, db_path, chai
     assert 0 < len(pool["candles"]) <= 96 and pool["marks"]
     for m in pool["marks"]:                      # every mark sits on a candle that is shown, at a price inside it
         assert 0 <= m["entry"] <= m["exit"] < len(pool["candles"])
-        _, high, low, _ = pool["candles"][m["entry"]]
+        _, high, low, _, volume = pool["candles"][m["entry"]]      # open, high, low, close, volume in USD
+        assert volume >= 0
         assert low * 0.999 <= m["entry_price"] <= high * 1.001
     # the same stretch of history the app explores: never the final 30%
     study = c.post("/api/studies", json={}).json()["id"]

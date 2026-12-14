@@ -171,3 +171,77 @@ def test_h2_4_fixtures_verify_and_contain_dead_pools():
     assert size < 20 * 1024 * 1024
     assert panel.dead_at_end().sum() >= 5
     assert s.pools.dex.nunique() >= 3
+
+
+# --- majors snapshot: selection by today's volume (declared), fee measured per pool -------------
+
+def _major(address, dex, name, volume, liquidity, base="solana_AAA"):
+    return {"attributes": {"address": address, "name": name, "pool_created_at": "2026-05-01T00:00:00Z",
+                           "volume_usd": {"h24": str(volume)}, "reserve_in_usd": str(liquidity)},
+            "relationships": {"dex": {"data": {"id": dex}}, "base_token": {"data": {"id": base}},
+                              "quote_token": {"data": {"id": "solana_USDC"}}}}
+
+
+class FakeMajorsCG(FakeCG):
+    def megafilter(self, page=1, **_):
+        self.calls += 1
+        return [] if page > 1 else [
+            _major("sol-usdc", "orca", "SOL / USDC", 75e6, 13e6),
+            _major("jup-sol", "meteora", "JUP / SOL", 9e5, 4e5),
+            _major("pump", "pumpswap", "PUMP / USDC", 2e6, 17e6),
+            _major("fake-reserve", "orca", "BTC / SOL", 1e6, 4e13),        # reserves of trillions
+            _major("wash", "pumpswap", "NBR / SOL", 17e6, 3e5),            # 57 turns a day
+            _major("other-dex", "byreal", "USDT / USDC", 7e6, 1e6),        # not a DEX of the universe
+            _major("small", "raydium", "X / SOL", 1e5, 2e5),
+            _major("meme-vs-stock", "raydium", "SI / NVDAx", 1.4e5, 4e5, base="solana_XsNVDA"),
+        ]
+
+    def search_pools(self, query):
+        self.calls += 1
+        return [_major("tslax", "raydium-clmm", "TSLAx / USDC", 8e4, 3e5, base="solana_XsTSLA"),
+                _major("copycat", "raydium-clmm", "TSLAx / USDC", 8e4, 3e5)] if query == "TSLAx" else []
+
+    def sol_daily(self, from_ts, to_ts):
+        return [(t, 150.0) for t in range(from_ts // DAY * DAY, to_ts, DAY)]
+
+
+def test_h2_majors_fee_is_measured_per_pool_and_default_is_marked():
+    from engine.fees import DEX_FEE, measured_fee, parse_fee
+
+    assert parse_fee("orca", {"data": {"feeRate": 400}}) == pytest.approx(0.0004)
+    assert parse_fee("raydium-clmm", {"data": [{"feeRate": 0.0004}]}) == pytest.approx(0.0004)
+    dlmm = {"pool_config": {"base_fee_pct": 0.04}, "volume": {"24h": 1e6}, "fees": {"24h": 1000.0}}
+    assert parse_fee("meteora", dlmm) == pytest.approx(0.001), "what the pool charged over 24 h, above its base"
+    assert parse_fee("orca", {"data": {}}) is None and parse_fee("orca", {"data": {"feeRate": 900000}}) is None
+    assert measured_fee("orca", "a", lambda url: {"data": {"feeRate": 400}}) == (pytest.approx(0.0004), "orca-api")
+    assert measured_fee("pumpswap", "a", lambda url: 1 / 0) == (DEX_FEE["pumpswap"], "default")
+
+    def down(url):
+        raise OSError("api down")
+    assert measured_fee("orca", "a", down) == (DEX_FEE["orca"], "default")
+
+
+def test_h2_majors_snapshot_declares_selection_and_leaves_plain_snapshots_alone(tmp_path):
+    import json
+
+    from engine import majors
+
+    now = synthetic.T0 + 400 * HOUR
+    info = majors.run(FakeMajorsCG(now), tmp_path, target=10, days=14, now=now,
+                      fetch=lambda url: ({"data": [{"feeRate": 0.001}]} if "raydium" in url else
+                                         {"data": {"feeRate": 400}, "pool_config": {"base_fee_pct": 0.2}}))
+    s = snapshot.load(tmp_path / "snapshots" / "majors")
+    assert info["snapshot"] == s.id and snapshot.verify(tmp_path / "snapshots" / "majors")
+    p = s.pools.set_index("address")
+    assert set(p.index) == {"sol-usdc", "jup-sol", "pump", "tslax"}, "fake reserves, wash volume, other DEXes, small and copycats are out"
+    assert p.at["tslax", "kind"] == "stock" and p.at["sol-usdc", "kind"] == "crypto"
+    assert (p.at["sol-usdc", "fee"], p.at["sol-usdc", "fee_source"]) == (pytest.approx(0.0004), "orca-api")
+    assert (p.at["jup-sol", "fee"], p.at["jup-sol", "fee_source"]) == (pytest.approx(0.002), "meteora-api")
+    assert (p.at["tslax", "fee"], p.at["tslax", "fee_source"]) == (pytest.approx(0.001), "raydium-api")
+    assert p.at["pump", "fee_source"] == "default"
+    assert "survivors" in s.selection["bias"] and s.selection["fees"] == {**s.selection["fees"], "measured": 3, "default": 1}
+    assert s.sol is not None and len(Panel.from_snapshot(s).pools) == 4       # the engine reads it unchanged
+    # a snapshot built the old way has the same manifest keys as before (the main snapshot keeps its id)
+    snapshot.build(tmp_path, tmp_path / "plain")
+    plain = json.loads((tmp_path / "plain" / "manifest.json").read_text())
+    assert set(plain) == snapshot.STANDARD_KEYS and "fee_source" not in snapshot.load(tmp_path / "plain").pools

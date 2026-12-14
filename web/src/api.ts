@@ -22,7 +22,8 @@ export type Counters = { runs: number; rules_tried: number; limit_per_hour: numb
 export type Metrics = { trades: number; days: number; net_pnl_usd: number; period_return: number; annual_return: number;
   sharpe: number; max_drawdown: number; win_rate: number; trades_in_dead_pools: number; forced_liquidations: number;
   pools_in_scope: number; dead_pools_in_scope: number; costs_usd: { fees: number; impact: number; network: number } };
-export type Exploration = { label: string; period: { from: string; to: string }; metrics: Metrics;
+export type Finding = { kind: string; step: number; usd: number; title: string; detail: string; change: { field: string; value: number; label: string } | null };
+export type Exploration = { diagnosis?: Finding[]; pools?: import("./landing/Result").Pool[]; label: string; period: { from: string; to: string }; metrics: Metrics;
   equity_curve: { ts: number; net_pnl_usd: number }[]; rule_sha256: string; counters: Counters };
 export type FreezeCard = { study_id: string; commit: Record<string, unknown>; commit_sha256: string; memo: string;
   memo_program: string; signer: string; signed_by_server: boolean; cluster: string; estimated_fee_sol: number; signature: string | null };
@@ -46,7 +47,8 @@ export type Run = { id: string; study_id: string; status: "running" | "finished"
   started_at: number; ends_at: number; finished_at: number | null; capital_usd: number; balance_usd: number; pnl_usd: number; pnl_pct: number;
   trades: number; open_positions: number; pools: number; last_bar_ts: number | null; next_bar_ts: number; updated_at: number };
 export type RunTrade = { pool: string; name: string; dex: string; entry_ts: number; exit_ts: number | null; entry_price: number; exit_price: number | null;
-  notional_usd: number; net_pnl: number; reason: string; open: boolean };
+  notional_usd: number; net_pnl: number; reason: string; open: boolean;
+  fees?: number; impact?: number; network?: number; size_capped?: boolean };   // costs already inside net_pnl; absent in runs stored before they were kept
 export type RunDetail = Omit<Run, "trades"> & { plain_text: string; trades: RunTrade[]; equity: [number, number][]; skipped: Record<string, unknown> };
 export type Verification = { result: "match" | "no match"; match: boolean; signature: string; memo_on_chain: string | null;
   recomputed_sha256: string | null; block_time: number | null; slot: number | null; signer: string; signed_by: string; cluster: string;

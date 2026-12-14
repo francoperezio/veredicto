@@ -30,9 +30,15 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+STANDARD_KEYS = {"version", "source", "end_ts", "start_ts", "pools", "candles", "files"}
+
+
 def write(out: Path, pools: pd.DataFrame, candles: pd.DataFrame, end_ts: int, source: str,
-          sol: pd.DataFrame | None = None) -> str:
-    """Write a snapshot from in-memory frames. Returns its id."""
+          sol: pd.DataFrame | None = None, extra: dict | None = None) -> str:
+    """Write a snapshot from in-memory frames. Returns its id.
+
+    extra: more manifest keys (e.g. "selection": how and when the pools were picked). Without it the
+    manifest is exactly the snapshot.v1 one, so existing snapshots keep their id."""
     out.mkdir(parents=True, exist_ok=True)
     pools = pools.sort_values("address").reset_index(drop=True)
     candles = candles.sort_values(["address", "ts"]).reset_index(drop=True)
@@ -51,18 +57,25 @@ def write(out: Path, pools: pd.DataFrame, candles: pd.DataFrame, end_ts: int, so
         "candles": int(len(candles)),
         "files": [{"path": f, "sha256": _sha(out / f)} for f in files],
     }
+    if extra:
+        assert not STANDARD_KEYS & set(extra), "extra manifest keys cannot replace the standard ones"
+        manifest.update(extra)
     (out / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")))
     return snapshot_id(out)
 
 
-def build(data_dir: Path, out: Path, end_ts: int | None = None) -> str:
-    """Consolidate raw per-pool candle files and the registry into one snapshot."""
+def build(data_dir: Path, out: Path, end_ts: int | None = None, pool_meta: dict[str, dict] | None = None,
+          extra: dict | None = None) -> str:
+    """Consolidate raw per-pool candle files and the registry into one snapshot.
+
+    pool_meta: per-address columns that override or extend the pool row (a measured "fee" and its
+    "fee_source", see engine.majors). When given, only the pools in it enter the snapshot."""
     db = registry.connect(data_dir / "veredicto.sqlite")
     raw = data_dir / "raw" / "ohlcv_1h"
     rows, frames = [], []
     for address, dex, name, created_at, first_seen in registry.all_pools(db):
         f = raw / f"{address}.parquet"
-        if not f.exists():
+        if not f.exists() or (pool_meta is not None and address not in pool_meta):
             continue
         df = pd.read_parquet(f)
         if df.empty:
@@ -70,10 +83,11 @@ def build(data_dir: Path, out: Path, end_ts: int | None = None) -> str:
         df.insert(0, "address", address)
         frames.append(df)
         rows.append({"address": address, "dex": dex, "name": name or "", "created_at": created_at or "",
-                     "first_seen_at": int(first_seen), "fee": fee_for(dex)})
+                     "first_seen_at": int(first_seen), "fee": fee_for(dex),
+                     **(pool_meta or {}).get(address, {})})
     candles = pd.concat(frames, ignore_index=True)
     end = int(end_ts if end_ts is not None else candles.ts.max() + HOUR)
-    return write(out, pd.DataFrame(rows), candles[candles.ts < end], end, "coingecko-onchain")
+    return write(out, pd.DataFrame(rows), candles[candles.ts < end], end, "coingecko-onchain", extra=extra)
 
 
 def snapshot_id(path: Path) -> str:
@@ -94,6 +108,7 @@ class Snapshot:
     pools: pd.DataFrame     # address, dex, name, created_at, first_seen_at, fee
     candles: pd.DataFrame   # address, ts, open, high, low, close, volume (USD), hourly, gaps omitted
     sol: pd.DataFrame | None = None     # ts (UTC day), close: SOL in USD, when the snapshot carries it
+    selection: dict | None = None       # how the pools were picked, when the manifest declares it (engine.majors)
 
 
 def load(path: Path) -> Snapshot:
@@ -103,15 +118,17 @@ def load(path: Path) -> Snapshot:
     m = json.loads((path / "manifest.json").read_text())
     return Snapshot(snapshot_id(path), m["end_ts"], m["start_ts"],
                     pd.read_parquet(path / "pools.parquet"), pd.read_parquet(path / "ohlcv_1h.parquet"),
-                    pd.read_parquet(path / SOL) if any(f["path"] == SOL for f in m["files"]) else None)
+                    pd.read_parquet(path / SOL) if any(f["path"] == SOL for f in m["files"]) else None,
+                    m.get("selection"))
 
 
 def add_sol(cg, path: Path) -> str:
     """Download the daily SOL price for the snapshot's period and rewrite the snapshot with it. New id."""
     s = load(path)
     sol = pd.DataFrame(cg.sol_daily(s.start_ts - 2 * 86400, s.end_ts), columns=["ts", "close"])
-    source = json.loads((Path(path) / "manifest.json").read_text())["source"]
-    return write(Path(path), s.pools, s.candles, s.end_ts, source, sol[sol.ts < s.end_ts])
+    m = json.loads((Path(path) / "manifest.json").read_text())
+    return write(Path(path), s.pools, s.candles, s.end_ts, m["source"], sol[sol.ts < s.end_ts],
+                 extra={k: v for k, v in m.items() if k not in STANDARD_KEYS})
 
 
 if __name__ == "__main__":

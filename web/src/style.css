@@ -50,6 +50,8 @@ aside nav { display: flex; flex-direction: column; gap: 2px; overflow: auto; fle
 .study { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: 12px; color: var(--ink); text-decoration: none; min-width: 0; }
 .study:hover { background: #1f1f23; } .study.current { background: #26262b; }
 .study .avatar { flex: none; }
+.study.renaming { margin: 0; box-shadow: inset 0 0 0 1px var(--accent); }
+.study.renaming input { flex: 1; min-width: 0; height: 40px; background: none; border: 0; outline: 0; padding: 0; font-weight: 500; font-size: .93rem; }
 .brand { display: inline-flex; align-items: center; gap: var(--s2); }
 .brand-row { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .to-landing { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--muted); text-decoration: none; transition: background 180ms, color 180ms, transform 180ms; }
@@ -114,6 +116,25 @@ blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--
 
 .starters { display: grid; gap: .6rem; justify-items: start; }
 .example { text-align: left; line-height: 1.4; }
+/* The rule editor is a walk of steps: the open one is a card, the ones behind it are one-line stamps. */
+.editor { display: grid; gap: var(--s3); min-width: 0; }
+.editor-head { display: flex; justify-content: space-between; align-items: center; } .editor-head h2 { margin: 0; }
+.editor > .said, .editor > .changed { margin: 0; }
+.step { scroll-margin-top: 4.5rem; min-width: 0; }
+.step > header { margin-bottom: var(--s4); } .step > header h3 { margin: 0; display: flex; align-items: center; gap: var(--s3); font-size: 1.05rem; } .step > header small { color: var(--muted); }
+.step .num, .stamp .tick { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.step .num { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.step fieldset { border: 0; margin: 0; padding: 0; }
+.stamp { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: 0 var(--s4); text-align: left; background: var(--panel); border-color: var(--line); border-radius: 12px; font-size: .88rem; animation: pop var(--dur) var(--ease-out) both; }
+.stamp .tick { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); } .stamp.bad .tick { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); } .stamp.bad { border-color: var(--bad); }
+.stamp strong { white-space: nowrap; } .stamp .what { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stamp em { font-style: normal; color: var(--muted); opacity: 0; transition: opacity 140ms; } .stamp:hover em, .stamp:focus-visible em { opacity: 1; }
+.filled { margin-top: var(--s4); padding: var(--s3) var(--s4); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 5%, transparent); font-size: .88rem; }
+.filled p { margin: 0 0 var(--s1); color: var(--muted); } .filled p strong { color: var(--warn); font-weight: 600; }
+.filled > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); align-items: center; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.filled > div small { grid-column: 1 / -1; color: var(--muted); } .filled > div input { height: 36px; width: 110px; }
+.step > footer .hint { margin: 0; }
+@media (hover: none) { .stamp em { opacity: 1; } }
 .editor fieldset { border: 0; border-top: 1px solid var(--line); margin: var(--s5) 0 0; padding: var(--s4) 0 0; min-width: 0; }
 .editor legend { font-weight: 600; padding: 0 .5rem 0 0; display: flex; gap: .5rem; align-items: center; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--s4); }
@@ -170,6 +191,35 @@ blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--
 .viz .dot { fill: var(--accent); animation: pop 300ms 300ms both; transform-box: fill-box; transform-origin: center; }
 .viz .d1 * { animation-delay: 0ms; } .viz .d2 * { animation-delay: 250ms; } .viz .d3 * { animation-delay: 450ms; } .viz .d4 * { animation-delay: 650ms; } .viz .d5 * { animation-delay: 1500ms; }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* Anchors: the dots that move a value. The hit area is wider than the dot; the halo shows on hover, focus and while held. */
+.viz .handle { color: var(--accent); cursor: ns-resize; outline: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.viz .handle.ew { cursor: ew-resize; } .viz .handle.up { color: var(--ok); } .viz .handle.down { color: var(--bad); } .viz .handle.time { color: var(--ink); }
+.viz .handle .hit { fill: transparent; stroke: transparent; stroke-width: 16; stroke-dasharray: none; animation: none; pointer-events: all; }
+.viz .handle .halo { fill: currentColor; stroke: none; opacity: 0; transition: opacity 140ms ease-out; pointer-events: none; }
+.viz .handle .knob { fill: #18181b; stroke: currentColor; stroke-width: 2; pointer-events: none; transform-box: fill-box; transform-origin: center; transition: transform 140ms var(--ease-out); animation: pop 300ms 700ms both; }
+.viz .handle:hover .halo, .viz .handle:focus-visible .halo { opacity: .2; } .viz .handle.on .halo { opacity: .32; }
+.viz .handle:hover .knob, .viz .handle:focus-visible .knob, .viz .handle.on .knob { transform: scale(1.25); } .viz .handle.on .knob { fill: currentColor; }
+.viz:has(.handle.on, .grip.on) { user-select: none; }
+.slots .grip { width: 14px; height: 22px; border-radius: 5px; cursor: ew-resize; touch-action: none; outline: none; background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) center / 6px 6px; opacity: .7; transition: opacity 140ms, background-color 140ms; }
+.slots .grip:hover, .slots .grip:focus-visible, .slots .grip.on { opacity: 1; background-color: #1c2b45; }
+input.linked { border-color: var(--accent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+@media (prefers-reduced-motion: reduce) { .viz .handle .knob, .viz .handle .halo { transition: none; animation: none; } }
+/* The pools of a test, to look through: candles, volume, the rule's trades and a crosshair. */
+.explorer { margin: var(--s5) 0 0; padding-top: var(--s4); border-top: 1px solid var(--line); } .explorer figcaption { color: var(--muted); font-size: .85rem; }
+.pool-tabs { display: flex; gap: var(--s2); overflow-x: auto; margin: var(--s3) 0; padding-bottom: 2px; scrollbar-width: thin; }
+.pool-tabs button { display: grid; gap: 2px; justify-items: start; min-height: 0; padding: var(--s2) var(--s3); font-size: .8rem; white-space: nowrap; flex: none; background: none; }
+.pool-tabs button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.pool-tabs em { font-style: normal; color: var(--bad); font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; } .pool-tabs span { color: var(--muted); } .pool-tabs b { font-weight: 600; }
+.readout { display: flex; flex-wrap: wrap; gap: 2px var(--s3); min-height: 2.6em; margin: 0 0 var(--s1); font-size: .8rem; font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.readout strong { color: var(--ink); } .readout .buy { color: var(--accent); }
+.explorer svg { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: pan-y; border-radius: 8px; outline: none; } .explorer svg:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.explorer .grid line { stroke: var(--line); stroke-width: 1; } .explorer text { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+.explorer .candle.up { color: var(--ok); } .explorer .candle.down { color: var(--bad); } .explorer .candle line { stroke: currentColor; stroke-width: 1; } .explorer .candle rect { fill: currentColor; }
+.explorer .vol.up { fill: var(--ok); opacity: .32; } .explorer .vol.down { fill: var(--bad); opacity: .32; }
+.explorer .trade line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; } .explorer .trade circle { stroke: #18181b; stroke-width: 1.5; }
+.explorer .trade.up circle { fill: var(--ok); } .explorer .trade.down circle { fill: var(--bad); } .explorer .trade circle.in { fill: var(--accent); }
+.explorer .cross { pointer-events: none; } .explorer .cross line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 4; opacity: .55; } .explorer .cross rect { fill: var(--ink); } .explorer .cross text { fill: #111; font-weight: 600; }
+.swatch.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 0; margin-right: .35rem; background: var(--bad); } .swatch.dot.up { background: var(--ok); } .swatch.dot.in { background: var(--accent); }
 .viz.size { display: grid; gap: var(--s4); animation: none; }
 .slots { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; margin-bottom: var(--s1); min-height: 28px; }
 .slots span { padding: .15rem .55rem; border-radius: 6px; background: #1c2b45; color: var(--accent); font-size: .8rem; font-variant-numeric: tabular-nums; animation: pop 350ms var(--ease-out) both; }
@@ -178,7 +228,7 @@ blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--
 .viz .vol.held { fill: #1c2b45; }
 .viz .vol.skip { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .7; }
 .viz .vol.again { stroke: var(--accent); stroke-width: 1.5; }
-.viz .slice { fill: var(--accent); transition: y 400ms var(--ease-out), height 400ms var(--ease-out); }
+.viz .slice { fill: var(--accent); transition: y 400ms var(--ease-out), height 400ms var(--ease-out); } .viz .slice.held { transition: none; }
 .viz text.mark { fill: var(--accent); }
 .viz.size svg { margin-bottom: var(--s2); }
 /* one picture per buy condition: what it measures, then where the threshold sits */
@@ -196,9 +246,34 @@ blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--
 .editor footer { display: flex; justify-content: space-between; gap: var(--s4); align-items: flex-end; margin-top: var(--s5); border-top: 1px solid var(--line); padding-top: var(--s4); flex-wrap: wrap; }
 .json { width: 100%; font-family: var(--mono); font-size: .82rem; margin-bottom: .5rem; }
 
-.curve { margin: .6rem 0; } .curve svg { width: 100%; height: auto; display: block; }
-.curve .zero { stroke: #3a3a40; stroke-dasharray: 4 4; }
-.curve .line { fill: none; stroke-width: 2; } .line.up { stroke: var(--ok); } .line.down { stroke: var(--bad); }
+.curve { margin: .6rem 0; }
+.curve .plot { display: grid; grid-template-columns: auto 1fr; gap: var(--s2); }
+.curve .yaxis { position: relative; min-width: 3.4rem; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.curve .yaxis span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
+.curve svg { width: 100%; height: 180px; display: block; overflow: visible; }
+.curve .zero { stroke: #3a3a40; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.curve .line { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .line.up { stroke: var(--ok); } .line.down { stroke: var(--bad); }
+.curve .line.before { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.curve .legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: var(--s2) 0 0; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.curve .legend span { display: inline-flex; align-items: center; gap: var(--s2); } .curve .legend strong { color: var(--ink); }
+.curve .key { width: 18px; border-top: 2px solid var(--ok); } .curve .key.down { border-color: var(--bad); } .curve .key.before { border-top: 1.5px dashed var(--muted); }
+
+/* What went wrong: one finding per row, the step it blames as a tag, its one change as the button. */
+.diagnosis { margin: var(--s5) 0; padding: var(--s5) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.diagnosis .cost { margin: var(--s3) 0 0; padding: var(--s2) var(--s3); border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: .9em; }
+.diagnosis .cost strong { color: inherit; }
+.findings { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; gap: var(--s4); }
+.findings li { padding-top: var(--s4); border-top: 1px solid var(--line); }
+.findings .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin: 0; }
+.findings .head .badge { flex: none; }
+.findings li > p:not(.head) { color: var(--muted); margin: var(--s1) 0 var(--s3); max-width: 68ch; }
+.diagnosis .or { margin: var(--s5) 0 0; padding-top: var(--s4); border-top: 1px solid var(--line); color: var(--muted); font-size: .9em; }
+.diagnosis .steps { margin-top: var(--s2); }
+.diagnosis .hint.closing { margin: var(--s4) 0 0; }
+.thread > .hint.locked { margin: var(--s4) 0; padding: 0 var(--s4); }
+@media (max-width: 760px) { .findings button, .diagnosis .steps button { width: 100%; } .diagnosis .steps { display: grid; grid-template-columns: 1fr 1fr; } }
+/* Fingers: every control is at least 44px tall and wide. */
+@media (pointer: coarse) { button.sm, .button.sm { min-height: 44px; } .card > .corner, .composer .icon, .composer .send { width: 44px; height: 44px; min-height: 44px; } }
 figcaption { font-size: .8rem; color: var(--muted); }
 .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--s4); margin: var(--s4) 0; }
 .metrics dt { font-size: .78rem; color: var(--muted); } .metrics dd { margin: 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -218,7 +293,17 @@ tbody th { font-weight: 600; white-space: nowrap; }
 
 .note { margin: 0; } .pre { white-space: pre-line; }
 .changed code { margin-left: .4rem; background: #3a3015; color: #f3d48a; padding: .1rem .35rem; border-radius: 4px; }
-.questions .actions { flex-wrap: wrap; } .explain { margin: 1rem 0; }
+.questions fieldset { border: 0; margin: 0; padding: var(--s5) 0 0; min-width: 0; }
+.questions fieldset + fieldset { margin-top: var(--s5); border-top: 1px solid var(--line); }
+.questions legend { padding: 0; float: left; width: 100%; margin-bottom: var(--s3); font-weight: 500; }
+.questions .options { clear: both; display: flex; flex-wrap: wrap; gap: var(--s3); }
+.questions .option { display: inline-flex; align-items: center; min-height: var(--field-h); padding: var(--s2) var(--s4); text-align: left; background: none; border: 1.5px solid #4a4a50; }
+.questions .option svg { flex: none; width: 0; opacity: 0; transition: width 150ms, opacity 150ms; }
+.questions .option:hover:not(:disabled) { border-color: var(--muted); }
+.questions .option.on { border-color: var(--accent); background: #15233d; }
+.questions .option.on svg { width: 16px; margin-right: var(--s2); opacity: 1; color: var(--accent); }
+.questions > .actions { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
+@media (max-width: 760px) { .questions .option, .questions > .actions button { width: 100%; } } .explain { margin: 1rem 0; }
 
 .report > section { padding: var(--s7) 0 0; } .report > section:first-child { padding-top: 0; }
 .chart { margin: var(--s5) 0; } .chart svg { width: 100%; height: auto; display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
@@ -437,7 +522,7 @@ main > * { animation: fade 300ms ease-out both; }
 /* chat */
 .msg { animation: rise var(--dur) var(--ease-out) both; }
 .msg.user { animation-name: from-right; }
-.card, .editor, .questions { animation: pop var(--dur) var(--ease-out) both; }
+.card, .questions { animation: pop var(--dur) var(--ease-out) both; }
 .thread > .card[role=dialog] { animation: rise var(--dur) var(--ease-out) both; }
 .error { animation: rise 300ms var(--ease-out) both; }
 

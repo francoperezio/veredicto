@@ -34,7 +34,12 @@ events:
 users:
 	@uv run --env-file .env.vercel.local python -m scripts.users
 
+# the biggest pools of today with each pool's real fee -> data/majors/snapshots/majors (about 460 Coingecko calls).
+# Serve it with VEREDICTO_SNAPSHOT=data/majors/snapshots/majors. Delete data/majors first to refresh the candles.
+majors:
+	$(PY) python -m engine.majors
+
 contrast:
 	uv run --with gs-quant pytest engine/vendor/tests -m contrast
 
-.PHONY: verify verify-through contrast web demo-offline serve clean-run
+.PHONY: majors verify verify-through contrast web demo-offline serve clean-run

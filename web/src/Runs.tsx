@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, DataStatus, Report, Run, RunDetail, Study, api, serverNow } from "./api";
+import { ApiError, DataStatus, Report, Run, RunDetail, RunTrade, Study, api, serverNow } from "./api";
 import { pct, short } from "./cards";
 import { Tabs } from "./ui";
 
@@ -20,6 +20,9 @@ const price = (p: number) => `$${p.toLocaleString("en-US", { maximumSignificantD
 const span = (seconds: number) => { const m = Math.round(Math.max(0, seconds) / 60); return m < 1 ? "under a minute" : m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 const REASONS: Record<string, string> = { end_of_period: "closed at the end of the run", take_profit: "take profit", stop_loss: "stop loss", trailing_stop: "trailing stop", time: "time limit", forced_liquidation: "forced liquidation, the pool died" };
 const why = (t: { open: boolean; reason: string }) => (t.open ? "open, marked at the last close" : REASONS[t.reason] ?? t.reason.replace(/_/g, " "));
+// Costs of a trade, already inside its result. Runs stored before the costs were kept have none: nothing is shown for them.
+const costs = (t: RunTrade) => (t.fees == null || t.impact == null || t.network == null ? null : { fees: t.fees, impact: t.impact, network: t.network });
+const costLine = (c: { fees: number; impact: number; network: number }) => `swap fees ${money(c.fees)} · slippage ${money(c.impact)} · network ${money(c.network)}`;
 const dayOf = (ts: number) => new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 function useDetail(run: Run) {
@@ -49,14 +52,19 @@ function Trades({ d, limit, none }: { d: RunDetail | null; limit?: number; none:
   if (!d) return <p className="hint">Loading trades…</p>;
   const all = [...d.trades].sort((a, b) => b.entry_ts - a.entry_ts), shown = limit ? all.slice(0, limit) : all;
   if (!all.length) return <p className="hint">{none}</p>;
+  const known = all.flatMap((t) => costs(t) ?? []);
+  const total = known.length === all.length ? known.reduce((s, c) => ({ fees: s.fees + c.fees, impact: s.impact + c.impact, network: s.network + c.network })) : null;
   return (
     <>
+      {total && <p className="hint runs-costs" title="Assumed: each DEX's usual swap fee on both legs, slippage from a square-root price impact model on the order size against the pool's 24 h volume, and a fixed network fee per transaction.">
+        Costs paid, already taken out of every result: {money(total.fees + total.impact + total.network)} ({costLine(total)}).</p>}
       <ul className="runs-trades">
         {shown.map((t, i) => (
           <li key={i} title={why(t)}>
             <span className="runs-name"><strong>{t.name || short(t.pool, 4)}</strong><small>{t.dex}</small></span>
             <span className="runs-px">{price(t.entry_price)} → {t.open || t.exit_price == null ? <em>open</em> : price(t.exit_price)}</span>
             <b className={tone(t.net_pnl)}>{money(t.net_pnl, true)}</b>
+            {costs(t) && <small className="runs-px" style={{ gridColumn: "1 / -1", whiteSpace: "normal" }}>{money(t.notional_usd)} order · {costLine(costs(t)!)}{t.size_capped ? " · size capped by the bar's volume" : ""}</small>}
           </li>
         ))}
       </ul>

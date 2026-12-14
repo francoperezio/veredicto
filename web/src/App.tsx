@@ -1,12 +1,15 @@
 import { FormEvent, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { MotionChart } from "./Motion";
 import { Arrow } from "./ui";
-import { ApiError, DataStatus, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
-import { CountersLine, ExplorationView, FreezeCardView, RuleCardView, short } from "./cards";
+import { ApiError, DataStatus, Finding, FreezeCard, Message, Report, Rule, Study, StudyRow, User, Verification, accessKey, api } from "./api";
+import { CountersLine, Diagnosis, ExplorationView, FreezeCardView, RuleCardView, short, usd } from "./cards";
 import { ReportView } from "./Report";
 import { useDictation } from "./voice";
 import { Settings, SETTINGS_TABS, SettingsTab } from "./Settings";
-import { RuleEditor, blankRule } from "./RuleEditor";
+import { RuleEditor, blankRule, setAt } from "./RuleEditor";
+
+// Words that ask, with or without the mark: the server reads them the same way (QUESTION in api/main.py).
+const asks = (t: string) => /\?|^\s*(why|where|what|how|which|who|did|does|is|are)\b/i.test(t);
 import { Connected, connect, signMemo } from "./wallet";
 import { Avatar, colorOf } from "./Avatar";
 import { Runs } from "./Runs";
@@ -75,6 +78,14 @@ function Workspace({ first }: { first?: string }) {
   const [opening, setOpening] = useState<string | null>(null);
   const newStudy = async (first?: string) => { const s = await api.newStudy("New study"); setOpening(first ?? null); await go(s.id); };
   useEffect(() => { loadRows().catch(() => {}); }, [key, loadRows]);
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const rename = async () => {
+    const r = renaming; setRenaming(null);   // first, so the blur that follows a submit finds nothing to save
+    const t = r?.title.trim();
+    if (!r || !t || t === rows.find((x) => x.id === r.id)?.title) return;
+    try { await api.rename(r.id, t); } catch { /* the old name stays */ }
+    await (study?.id === r.id ? refresh(r.id) : loadRows());
+  };
 
   useEffect(() => {
     (async () => {
@@ -100,8 +111,15 @@ function Workspace({ first }: { first?: string }) {
           <button className="round" id="new-study" aria-label="New strategy" title="New strategy" onClick={() => newStudy()}><Plus /></button>
         </header>
         <nav id="chats" aria-label="Strategies">
-          {rows.map((r) => (
-            <a key={r.id} href={`/s/${r.id}`} className={page === "thread" && study?.id === r.id ? "study current" : "study"} onClick={(e) => { e.preventDefault(); open(r.id); }}>
+          {rows.map((r) => renaming?.id === r.id ? (   // the open chat's row, clicked again, takes a new name: an empty chat too
+            <form key={r.id} className="study current renaming" onSubmit={(e) => { e.preventDefault(); rename(); }}>
+              <Avatar id={r.id} />
+              <input id="side-rename" aria-label="Strategy name" value={renaming.title} maxLength={120} autoFocus onFocus={(e) => e.target.select()}
+                onChange={(e) => setRenaming({ id: r.id, title: e.target.value })} onBlur={rename} onKeyDown={(e) => { if (e.key === "Escape") setRenaming(null); }} />
+            </form>
+          ) : (
+            <a key={r.id} href={`/s/${r.id}`} className={page === "thread" && study?.id === r.id ? "study current" : "study"} title={page === "thread" && study?.id === r.id ? "Click to rename" : undefined}
+              onClick={(e) => { e.preventDefault(); if (page === "thread" && study?.id === r.id) setRenaming({ id: r.id, title: r.title }); else open(r.id); }}>
               <Avatar id={r.id} />
               <span className="lines"><strong>{r.title}</strong><small>{r.preview}</small></span>
               {r.status === "frozen" && <i className="dot" title="Frozen: the verdict is waiting for you" />}
@@ -120,7 +138,7 @@ function Workspace({ first }: { first?: string }) {
         {page === "settings"
           ? <Settings tab={tab} onTab={openSettings} status={status} accessKey={key} signedIn={user?.name ?? user?.email ?? null} onKey={(k) => { accessKey.set(k); setKey(k); }}
               archived={archivedRows} onOpen={(id) => open(id)} onUnarchive={async (id) => { await api.archive(id, false); await loadRows(); }} />
-          : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} signer={signer} first={opening} onFirst={() => setOpening(null)} />
+          : study ? <Thread key={study.id} study={study} status={status} refresh={() => refresh(study.id)} go={go} signer={signer} locked={!!status.privy_app_id && !user} first={opening} onFirst={() => setOpening(null)} />
           : status.privy_app_id && !user ? <div className="welcome"><h1>Sign in to start</h1><p className="hint">Every strategy, verdict and paper run is kept under your account. Use the Sign in button on the left: email, Google, GitHub or a Solana wallet.</p></div>
           : <Welcome status={status} onNew={newStudy} />}
       </main>
@@ -195,7 +213,31 @@ function Composer({ text, setText, busy, setBusy, setNotice, voice, placeholder,
   );
 }
 
-function Thread({ study, status, refresh, go, signer, first, onFirst }: { study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void>; signer?: Signer | null; first?: string | null; onFirst?: () => void }) {
+// The translator's questions: each option is a switch, and one button sends what was picked as the answer.
+function Questions({ questions, live, busy, onConfirm }: { questions: { question: string; options: string[] }[]; live: boolean; busy: boolean; onConfirm: (text: string) => void }) {
+  const [picked, setPicked] = useState<string[]>([]);   // "question index:option", so the same words under two questions stay apart
+  const toggle = (k: string) => setPicked((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
+  const answer = questions.flatMap((q, i) => q.options.filter((o) => picked.includes(`${i}:${o}`))).join(". ");
+  return (
+    <section className="card questions">
+      <h3>A few things to pin down</h3>
+      {questions.map((q, i) => (
+        <fieldset key={i} disabled={!live || busy}>
+          <legend>{q.question}</legend>
+          <div className="options">{q.options.map((o) => {
+            const on = picked.includes(`${i}:${o}`);
+            return <button key={o} type="button" className={on ? "option on" : "option"} aria-pressed={on} onClick={() => toggle(`${i}:${o}`)}>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>{o}
+            </button>;
+          })}</div>
+        </fieldset>
+      ))}
+      {live && <div className="actions"><button type="button" id="confirm-answers" className="primary" disabled={!answer || busy} onClick={() => onConfirm(answer)}>Confirm</button></div>}
+    </section>
+  );
+}
+
+function Thread({ study, status, refresh, go, signer, first, onFirst, locked }: { locked?: boolean; study: Study; status: DataStatus; refresh: () => Promise<void>; go: (id: string) => Promise<void>; signer?: Signer | null; first?: string | null; onFirst?: () => void }) {
   const [editing, setEditing] = useState<Rule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -206,6 +248,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   const [wallet, setWallet] = useState<Connected | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [changed, setChanged] = useState<string[]>([]);
+  const [openAt, setOpenAt] = useState<number | null>(null);   // the step of the editor a finding or a step button asked for
   const open = useRef<Rule | null>(null);   // the rule as it stands in the editor, hand edits included
   const blank = useRef(false);              // the editor holds blank fields: words still describe a rule from scratch
   const [explained, setExplained] = useState<{ text: string; source: string } | null>(null);
@@ -221,7 +264,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   // A proposal from the translator opens in the editor: it becomes the rule only when confirmed there.
   useEffect(() => {
     if (study.status !== "draft" || !last) return;
-    if (last.kind === "proposal") { blank.current = false; setEditing(last.content.rule); setChanged(last.content.changed ?? []); }
+    if (last.kind === "proposal") { blank.current = false; setOpenAt(null); setEditing(last.content.rule); setChanged(last.content.changed ?? []); }
     if (last.kind === "manual" && !study.rule && (!open.current || blank.current)) { blank.current = true; setEditing({ ...blankRule(status), original_text: last.content.original_text }); setChanged([]); }
   }, [last?.id]);
 
@@ -235,15 +278,25 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
     finally { await refresh(); setBusy(null); setPending(null); }
   };
 
+  // A finding or a step button opens the editor on that step, with the finding's one change already in its field.
+  const openStep = (step: number, change?: Finding["change"]) => {
+    if (!study.rule) return;
+    const r = change ? setAt(study.rule, change.field, change.value) : study.rule;
+    blank.current = false; open.current = r;
+    setOpenAt(step); setChanged(change ? [change.field] : []); setEditing(r);
+  };
+  const closeEditor = () => { open.current = null; setEditing(null); setChanged([]); setOpenAt(null); };
   const lastRule = [...study.messages].reverse().find((x) => x.kind === "rule");
+  const shown = study.messages.filter((x) => x.role !== "user").at(-1);
+  const announce = shown?.kind === "exploration" ? `Result on the development period: net ${usd(shown.content.metrics.net_pnl_usd)}, ${shown.content.metrics.trades} trades.` : shown?.kind === "note" ? shown.content.text : "";
   // The chat is a record: every card keeps its buttons. Only the newest rule or run of a draft has live ones.
   const anchor = [...study.messages].reverse().find((x) => x.kind === "rule" || x.kind === "exploration");
   const live = (msg: Message) => draft && msg.id === anchor?.id && !showEditor;
-  const freezeButton = (live: boolean) => <button id={live ? "freeze" : undefined} className={live ? "primary" : undefined} disabled={!live || !!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button>;
+  const freezeButton = (live: boolean, primary = true) => <button id={live ? "freeze" : undefined} className={live && primary ? "primary" : undefined} disabled={!live || !!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button>;
   const draft = study.status === "draft";
   const showEditor = draft && (editing !== null || !study.rule);
 
-  const send = (t: string) => run(status.translator && study.rule && (!draft || t.includes("?")) ? "Finding the chart that shows it" : status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving",
+  const send = (t: string) => run(status.translator && study.rule && (!draft || asks(t)) ? "Finding the chart that shows it" : status.translator ? (study.rule ? "Reading your order" : "Turning your words into a rule") : "Saving",
     async () => {
       // With the editor open, the words are an order on the rule in it: the editor stays and reopens on the answer.
       const base = status.translator && editing !== null && !blank.current ? open.current : null;
@@ -279,36 +332,38 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       case "chart": return <MotionChart a={msg.content} />;
       case "note": return <p className="card note">{msg.content.text}</p>;
       case "manual": return <p className="card note">{msg.content.reason}</p>;
-      case "questions": return (
-        <section className="card questions">
-          <h3>A few things to pin down</h3>
-          {msg.content.questions.map((q: { question: string; options: string[] }, i: number) => (
-            <div key={i}><p>{q.question}</p>
-              <div className="actions">{q.options.map((o) => <button key={o} type="button" disabled={!draft || msg.id !== last?.id} onClick={() => setText((cur) => (cur ? cur + ". " : "") + o)}>{o}</button>)}</div>
-            </div>
-          ))}
-          <p className="hint">Picking an option adds it to the text box. Send it when it says what you mean.</p>
-        </section>
-      );
+      case "questions": return <Questions questions={msg.content.questions} live={draft && msg.id === last?.id} busy={!!busy} onConfirm={send} />;
       case "rule": return (
         <RuleCardView card={msg.content}>
           {draft && msg.id === lastRule?.id && !showEditor && (
-            <button id="edit-rule" className="corner" aria-label="Edit the rule" title="Edit the rule" disabled={!!busy} onClick={() => setEditing(study.rule)}>
+            <button id="edit-rule" className="corner" aria-label="Edit the rule" title="Edit the rule" disabled={!!busy} onClick={() => { setOpenAt(null); setEditing(study.rule); }}>
               <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16l-4 1zM12 5l3 3" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           )}
-          {(
+          {live(msg) && !busy && (   // only when the test did not follow the confirmation (it failed, or the study is older): freezing is offered on a result
             <div className="actions">
-              <button id={live(msg) ? "explore" : undefined} className="primary" disabled={!live(msg) || !!busy || choosing} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</button>
-              {live(msg) ? <button id="freeze" disabled={!!busy || choosing} onClick={() => setChoosing(true)}>Freeze and request verdict</button> : freezeButton(false)}
+              <button id="explore" className="primary" disabled={choosing} onClick={() => run("Running on the development period", async () => { await api.explore(study.id); })}>Test on development</button>
             </div>
           )}
         </RuleCardView>
       );
-      case "exploration": return <>
-        <ExplorationView e={msg.content} />
-        <div className="actions">{freezeButton(live(msg))}</div>
-      </>;
+      case "exploration": {
+        // The rule tested before this one, if any: its curve and numbers stay behind the new ones.
+        const prev = [...study.messages].reverse().find((x) => x.kind === "exploration" && x.id < msg.id && x.content.rule_sha256 !== msg.content.rule_sha256);
+        const prevRule = prev && study.messages.find((x) => x.kind === "rule" && x.content.rule_sha256 === prev.content.rule_sha256)?.content.rule;
+        const findings: Finding[] = msg.content.diagnosis ?? [];
+        const lost = msg.content.metrics.net_pnl_usd < 0;
+        return <>
+          <ExplorationView e={msg.content} prev={prev?.content}>
+          {(findings.length > 0 || live(msg)) && <Diagnosis findings={findings} lost={lost} nextRule={study.counters.rules_tried + 1} live={live(msg)} busy={!!busy || choosing} canAsk={status.translator}
+            onFinding={(f) => openStep(f.step, f.change)} onStep={(i) => openStep(i)} />}
+          </ExplorationView>
+          <div className="actions">
+            {freezeButton(live(msg), !(lost && findings.length > 0))}
+            {live(msg) && prevRule && <button id="previous-rule" disabled={!!busy || choosing} onClick={() => { blank.current = false; open.current = prevRule; setOpenAt(null); setChanged([]); setEditing(prevRule); }}>Back to the previous rule</button>}
+          </div>
+        </>;
+      }
       case "freeze": return (
         <FreezeCardView card={msg.content}>
           {(
@@ -336,8 +391,8 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
   if (empty) fromStart.current = true;   // ponytail: once shown empty, the bar drops on the first send; old chats open still
   const composer = (
     <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} autoFocus={study.messages.length === 0} color={colorOf(study.id)} arriving={!empty && fromStart.current}
-      onSubmit={() => send(text.trim())} onFields={() => { blank.current = !study.rule; setEditing(study.rule ?? blankRule(status)); }} fieldsLabel={study.rule ? "Edit the fields" : "Fill the fields"}
-      placeholder={!status.translator ? `Add a note to ${study.title}` : editing !== null && !blank.current ? "Change this rule in words or by voice: set the stop to 5" : study.rule ? "Change it in words, or ask: where do the losses come from?" : "Describe your rule: when to buy, when to sell"} />
+      onSubmit={() => send(text.trim())} onFields={() => { blank.current = !study.rule; setOpenAt(null); setEditing(study.rule ?? blankRule(status)); }} fieldsLabel={study.rule ? "Edit the fields" : "Fill the fields"}
+      placeholder={!status.translator ? `Add a note to ${study.title}` : editing !== null && !blank.current ? "Change this rule in words or by voice: set the stop to 5" : study.rule ? "Change it in words, or ask why it lost" : "Describe your rule: when to buy, when to sell"} />
   );
 
   return (
@@ -349,6 +404,7 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
             <button id="start-blank" onClick={() => { blank.current = true; setEditing(blankRule(status)); }}>Start from blank fields</button></div>}
         </Start>
       )}
+      {!empty && <h1 className="sr">{study.title}</h1>}
       {!empty && <header className="thread-head">
         {title === null
           ? <button type="button" className="chip" id="rename" title="Rename" onClick={() => setTitle(study.title)}><Avatar id={study.id} size={22} /><strong>{study.title}</strong></button>
@@ -375,9 +431,12 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       {study.messages.map((msg) => <div key={msg.id} className={`msg ${msg.role}`}>{render(msg)}</div>)}
 
       {showEditor && editing !== null && (
-        <RuleEditor key={`${last?.id}-${changed.join()}`} initial={editing} status={status} changed={changed} onChange={(r) => { open.current = r; }}
-          onCancel={() => { open.current = null; setEditing(null); setChanged([]); }}
-          onConfirm={async (r) => { await api.setRule(study.id, r); open.current = null; setEditing(null); setChanged([]); await refresh(); }} />
+        <RuleEditor key={`${last?.id}-${changed.join()}-${openAt}`} initial={editing} status={status} changed={changed} review={!!study.rule} openAt={openAt} onChange={(r) => { open.current = r; }}
+          onCancel={closeEditor}
+          onConfirm={async (r) => {   // confirming goes straight to the test on the development period: one button, no card to press in between
+            await api.setRule(study.id, r); closeEditor(); await refresh();
+            run("Running on the development period", async () => { await api.explore(study.id); });
+          }} />
       )}
 
       {choosing && draft && (
@@ -399,8 +458,10 @@ function Thread({ study, status, refresh, go, signer, first, onFirst }: { study:
       {busy && <Thinking label={busy} id={study.id} />}
       {notice && <p className="error" role="alert">{notice}</p>}
 
-      {draft && !empty && composer}
-      {!draft && status.translator && (
+      <p className="sr" role="status">{announce}</p>
+      {locked && !empty && <p className="hint locked">Sign in, at the bottom of the list on the left, to change or test this strategy.</p>}
+      {draft && !empty && !locked && composer}
+      {!draft && !locked && status.translator && (
         <Composer text={text} setText={setText} busy={busy} setBusy={setBusy} setNotice={setNotice} voice={status.voice} color={colorOf(study.id)}
           onSubmit={() => send(text.trim())} placeholder={report ? "Ask about this result: where do the losses come from?" : "Ask about this rule on the development period"} />
       )}

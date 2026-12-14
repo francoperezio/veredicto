@@ -6,6 +6,7 @@
 import contextlib
 import hashlib
 import os
+import re
 import time
 from pathlib import Path
 
@@ -81,6 +82,7 @@ class VerdictIn(BaseModel):
     signature: str | None = None  # omit when the server signs
 
 
+QUESTION = re.compile(r"\?|^\s*(why|where|what|how|which|who|did|does|is|are)\b", re.I)   # words that ask, with or without the mark
 QUESTIONS_PER_HOUR = 30      # charts asked for in one study in an hour: two model calls each
 
 PROVES = ("This exact rule existed at that time, before the final period ran. "
@@ -212,7 +214,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         return {"snapshot": snap.id, "from": iso(snap.start_ts), "to": iso(snap.end_ts), "pools": len(p.pools),
                 "dead_pools": int(p.dead_at_end().sum()), "candles": int(len(snap.candles)),
                 "dexes": DEXES, "indicators": INDICATORS, "timeframes": list(TIMEFRAMES),
-                "engine": engine_id, "cluster": chain.cluster, "server_wallet": chain.server_address(),
+                "engine": engine_id, "selection": snap.selection, "cluster": chain.cluster, "server_wallet": chain.server_address(),
                 "translator": llm is not None, "voice": voice.available(),
                 "runs": {"feed": feed.name if feed else None, "max_pools": live.MAX_POOLS},
                 "privy_app_id": auth.app_id()}
@@ -351,7 +353,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         elif body.kind == "text" and body.text and body.text.strip():
             open_rule = parse_or_422(body.rule).model_dump(by_alias=True) if body.rule else None   # before anything is stored
             store.add_message(db, sid, "user", "text", {"text": body.text.strip()})
-            asked = s["rule"] and (s["status"] != "draft" or "?" in body.text)     # a draft takes words as orders unless they ask
+            asked = s["rule"] and (s["status"] != "draft" or QUESTION.search(body.text))     # a draft takes words as orders unless they ask
             if not (asked and answer_question(s, body.text.strip())) and s["status"] == "draft":
                 answer_text(s, body.text.strip(), open_rule)
         else:
@@ -390,7 +392,7 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             counters = store.record_exploration(db, s["id"], rule.sha256())
         except store.LimitReached as e:
             raise HTTPException(429, {"message": str(e), "counters": store.counters(db, s["id"])})
-        out = verdict.explore(simulate.prepare(panel(rule.bar_seconds), rule), lo, cut, costs)
+        out = verdict.explore(simulate.prepare(panel(rule.bar_seconds), rule), lo, cut, costs, names)
         out.update(rule_sha256=rule.sha256(), counters=counters)
         store.add_message(db, s["id"], "system", "exploration", out)
         return out
@@ -474,6 +476,11 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
             _, cut, hi = scope(rule)["_bars"]
             out = verdict.evaluate(simulate.prepare(p, rule), cut, hi, seed=c["seed"], n_rules=c["attempt_n"], n_placebos=n_placebos,
                                    costs=costs, names=names, sol=snap.sol, cost_quality=quality)
+            if snap.selection and "data_limits" in out:       # a snapshot picked by hand says so next to its numbers
+                f, dl = snap.selection.get("fees", {}), out["data_limits"]
+                dl["approximations"] = [*dl["approximations"][:-1], f"pool fee measured per pool on {snap.selection['selected_at'][:10]} "
+                                        f"({f.get('measured', 0)} pools; {f.get('default', 0)} by the per-DEX table)"]
+                dl["limitations"] = [snap.selection["bias"], *dl["limitations"]]
             report = {"version": "report.v2", "study_id": s["id"], "rule": s["rule"], "rule_sha256": rule.sha256(),
                       "plain_text": describe(rule), "snapshot": snap.id, "engine": c["engine"], "seed": c["seed"],
                       "exploratory_runs": counters["runs"], "rules_tried": c["attempt_n"], "rules_judged_before": judged_before, "final_period_reuse": reuse,
@@ -637,6 +644,9 @@ def create_app(snapshot_path: Path | None = None, db_path: Path | str | None = N
         def spa(path: str):
             if path.startswith("api/"):
                 raise HTTPException(404)
+            f = (dist / path).resolve()
+            if path and f.is_file() and f.parent == dist.resolve():     # favicon, share image: files at the root of the build
+                return FileResponse(f)
             return FileResponse(dist / "index.html")
 
     return app

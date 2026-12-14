@@ -11,7 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: curl -fsS --max-time 240 -H "Authorization: Bearer $CRON_SECRET" "$VEREDICTO_URL/api/runs/tick"
+      - run: |
+          curl -fsS --max-time 240 -H "Authorization: Bearer $CRON_SECRET" "$VEREDICTO_URL/api/runs/tick"
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           VEREDICTO_URL: ${{ vars.VEREDICTO_URL }}
