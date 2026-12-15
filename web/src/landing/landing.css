@@ -28,11 +28,11 @@
 .lp-cta.big { min-height: 46px; padding: 0 var(--s5); font-size: 1rem; border-radius: 11px; }
 .lp-actions { display: flex; align-items: center; gap: var(--s5); flex-wrap: wrap; justify-content: center; margin-top: var(--s2); }
 
-/* Hero: the pitch over the four clips of the recording, laid as a padded grid, dimmed and a little out of focus. */
+/* Hero: the pitch over the four clips of the recording, laid as a padded grid, dimmed. Their blur is in the files, which also makes them small. */
 .lp-hero > :not(.lp-tiles) { animation: rise 700ms var(--ease-out) both; }
 .lp-hero > :nth-child(3) { animation-delay: 80ms; } .lp-hero > :nth-child(4) { animation-delay: 160ms; } .lp-hero > :nth-child(5) { animation-delay: 240ms; } .lp-hero > :nth-child(6) { animation-delay: 320ms; }
 .lp section > .lp-tiles { position: absolute; inset: 0; padding: var(--s4); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: var(--s4);
-  opacity: .34; filter: blur(3px); pointer-events: none; animation: fade 1.2s ease both; }
+  opacity: .34; pointer-events: none; animation: fade 1.2s ease both; }
 .lp-tiles video { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top left; border: 1px solid #ffffff2e; border-radius: 16px; background: var(--panel); }
 /* dark where the words sit, light from the accent above, and a fade into the next screen */
 .lp-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
