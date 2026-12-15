@@ -49,18 +49,34 @@
 .lp-how { border-top: 1px solid #ffffff12; background: radial-gradient(45% 35% at 50% 0%, #4d8dff14, transparent 70%); }
 
 /* How it works: six cards at once. Nothing moves until the section is on screen (.on). Keyframes come from style.css. */
-.bn { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; gap: var(--s3); width: min(1280px, 100%); text-align: left;
-  grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "say say dead tests" "count frozen run tests"; }
-.bn:not(.on) *, .bn:not(.on) > .card { animation-play-state: paused !important; }
-.bn > .card { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); min-width: 0; overflow: hidden; border-color: #ffffff14; background: linear-gradient(180deg, #1d1d21eb, #17171ae0);
+.bn { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; gap: 0 var(--gap); width: min(1320px, 100%); text-align: left; --gap: 26px; --amber: #ff9f1c; --cycle: 7.2s;
+  grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto 34px auto; grid-template-areas: "say say dead count" "turn turn turn turn" "frozen tests tests run"; }
+/* The steps are one line: an arrow from each header to the next, and a light that goes through them in order.
+   Every step owns a sixth of the cycle (--n, from 0); the arrow after it lights up just as its turn ends. */
+.bn > .card::after { content: ""; position: absolute; top: 23px; left: calc(100% + 1px); width: var(--gap); height: 12px; background: var(--amber); opacity: .78;
+  clip-path: polygon(0 42%, calc(100% - 8px) 42%, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, calc(100% - 8px) 58%, 0 58%);
+  animation: bn-arrow var(--cycle) linear calc(var(--n) * var(--cycle) / 6 + 1.6s) infinite; }
+.bn > .card:nth-child(3)::after, .bn > .card:last-child::after { display: none; }
+.bn-turn { grid-area: turn; position: relative; color: var(--amber); }
+.bn-turn i { position: absolute; border: 0 solid #ff9f1cc7; }
+.bn-turn i:first-child { top: 0; right: calc(12.5% - var(--gap) / 4); left: 46px; height: 50%; border-width: 0 2px 2px 0; border-bottom-right-radius: 12px; }
+.bn-turn i:nth-child(2) { top: calc(50% - 2px); bottom: 5px; left: 30px; width: 16px; border-width: 2px 0 0 2px; border-top-left-radius: 12px; }
+.bn-turn::after { content: ""; position: absolute; left: 25px; bottom: 0; border: 6px solid transparent; border-top: 8px solid currentColor; border-bottom: 0; }
+.bn-turn b { position: absolute; top: calc(50% - 3px); left: 46px; right: calc(12.5% + 6px); height: 4px; overflow: hidden; }
+.bn-turn b::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 22%; border-radius: 2px; background: linear-gradient(270deg, transparent, #ffd08a); animation: bn-comet var(--cycle) linear calc(2 * var(--cycle) / 6 + 1.5s) infinite both; }
+@keyframes bn-arrow { 0%, 14%, 100% { opacity: .78; filter: none; } 4% { opacity: 1; filter: brightness(1.5); } }
+@keyframes bn-comet { 0% { transform: translateX(100%); } 17%, 100% { transform: translateX(-460%); } }
+@keyframes bn-step { 0%, 22%, 100% { box-shadow: none; filter: none; } 4%, 14% { box-shadow: 0 0 34px 4px #ff9f1cb3; filter: brightness(1.22); } }
+.bn:not(.on) *, .bn:not(.on) *::after, .bn:not(.on) > .card { animation-play-state: paused !important; }
+.bn > .card { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); min-width: 0; border-color: #ffffff14; background: linear-gradient(180deg, #1d1d21eb, #17171ae0);
   animation: rise 600ms var(--ease-out) var(--d, 0ms) both; transition: border-color .25s, transform .25s var(--ease-out); }
 .bn > .card:hover { border-color: #ff9f1c80; transform: translateY(-2px); }
 /* card headers read like a trading terminal's panel bar: an amber block with the step, the title beside it, edge to edge */
-.bn header { display: flex; align-items: stretch; justify-content: flex-start; margin: calc(var(--s4) * -1) calc(var(--s4) * -1) var(--s1); min-height: 58px; border-bottom: 1px solid #ff9f1c59; background: linear-gradient(90deg, #ff9f1c26, transparent 75%); }
+.bn header { display: flex; align-items: stretch; justify-content: flex-start; margin: calc(var(--s4) * -1) calc(var(--s4) * -1) var(--s1); min-height: 58px; border-radius: 13px 13px 0 0; border-bottom: 1px solid #ff9f1c59; background: linear-gradient(90deg, #ff9f1c26, transparent 75%); }
 .bn h3, .bn p { margin: 0; }
 .bn h3 { align-self: center; padding: var(--s2) var(--s3); font-size: 1.32rem; font-weight: 650; line-height: 1.08; letter-spacing: -.035em; color: #fff; }
 .bn > .card > p { color: #b4b4be; font-size: .9rem; }
-.bn .num { flex: none; display: grid; place-items: center; padding: 0 var(--s3); background: #ff9f1c; color: #14100a; font-family: var(--mono); font-size: 2.3rem; font-weight: 800; line-height: 1; letter-spacing: -.08em; }
+.bn .num { flex: none; display: grid; place-items: center; padding: 0 var(--s3); border-top-left-radius: 13px; background: #ff9f1c; animation: bn-step var(--cycle) linear calc(var(--n) * var(--cycle) / 6 + .6s) infinite; color: #14100a; font-family: var(--mono); font-size: 2.3rem; font-weight: 800; line-height: 1; letter-spacing: -.08em; }
 .bn-fig { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); min-width: 0; }
 .bn .ok { color: var(--ok); } .bn .bad { color: var(--bad); }
 .bn-row { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; font-size: .88rem; color: #c4c4cc; }
@@ -75,7 +91,7 @@
 .bn-say li b { flex: none; width: 5.2em; color: var(--ink); }
 .bn-say li.warn { border-color: #e5a83b55; background: var(--warn-bg); color: var(--warn); font-size: .78rem; }
 
-.bn-pools { display: grid; grid-template-columns: repeat(40, 1fr); gap: 2px; }
+.bn-pools { display: grid; grid-template-columns: repeat(50, 1fr); gap: 2px; }
 .bn-pools i { aspect-ratio: 1; border-radius: 1px; background: #3fb37f8c; }
 .bn-pools .dead { animation: bn-die 900ms ease var(--d) both; }
 @keyframes bn-die { from { background: #3fb37f8c; } 40% { background: var(--bad); transform: scale(1.6); } to { background: #ef5b5b40; } }
@@ -92,12 +108,14 @@
 .bn-hash { display: flex; flex-wrap: wrap; gap: 2px var(--s2); color: #9ec2ff; font-size: .82rem !important; }
 
 .bn-verdict { font-size: 1.7rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--ok); animation: pop 500ms var(--ease-out) 900ms both; }
+.bn .bn-tests { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 var(--s5); }
 .bn-tests li { display: grid; grid-template-columns: 1.8em 1fr auto; gap: var(--s2); align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .85rem; animation-name: from-right; }
 .bn-tests code { background: none; padding: 0; color: var(--muted); font-size: .72rem; }
 .bn-tests small { display: block; color: var(--muted); font-size: .74rem; line-height: 1.3; }
 .bn-tests b, .bn-costs b { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; }
-.bn-costs li { display: grid; grid-template-columns: 6.5em 1fr 4em; gap: var(--s2); align-items: center; font-size: .8rem; color: #c4c4cc; }
-.bn-costs i { height: 6px; border-radius: 3px; background: var(--bad); width: var(--w); transform-origin: left; animation: bn-grow 900ms var(--ease-out) calc(var(--d) + 200ms) both; }
+.bn .bn-costs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); margin-top: var(--s1); }
+.bn-costs li { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2); align-items: center; font-size: .8rem; color: #c4c4cc; }
+.bn-costs i { grid-row: 2; grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--bad); width: var(--w); transform-origin: left; animation: bn-grow 900ms var(--ease-out) calc(var(--d) + 200ms) both; }
 .bn-costs b { text-align: right; color: var(--bad); }
 @keyframes bn-grow { from { transform: scaleX(0); } }
 
@@ -117,13 +135,18 @@
 .lp-foot a { color: var(--muted); }
 
 @media (max-width: 1100px) {
-  .bn { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "say say" "dead tests" "count tests" "frozen run"; }
+  /* one column: the line goes straight down */
+  .bn { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 30px; max-width: 680px; grid-template-areas: "say" "dead" "count" "frozen" "tests" "run"; }
+  .bn-turn { display: none; }
+  .bn > .card::after { top: calc(100% + 1px); left: 24px; width: 12px; height: 30px; clip-path: polygon(42% 0, 42% calc(100% - 8px), 0 calc(100% - 8px), 50% 100%, 100% calc(100% - 8px), 58% calc(100% - 8px), 58% 0); }
+  .bn > .card:nth-child(3)::after { display: block; }
 }
 @media (max-width: 760px) {
   .lp-top nav > a:not(.lp-cta) { display: none; }
   .lp-stats { grid-template-columns: repeat(2, auto); }
-  .bn { grid-template-columns: minmax(0, 1fr); grid-template-areas: "say" "dead" "count" "frozen" "tests" "run"; }
   .bn-say { grid-template-columns: 1fr; }
+  .bn .bn-tests { grid-auto-flow: row; grid-template-rows: none; }
+  .bn .bn-costs { gap: var(--s3); }
 }
 
-@media (prefers-reduced-motion: reduce) { .bn *, .bn > .card { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .bn *, .bn *::after, .bn > .card { animation: none !important; transition: none !important; } }

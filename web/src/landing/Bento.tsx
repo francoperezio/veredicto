@@ -16,7 +16,7 @@ const COSTS: [string, number][] = [["price impact", meta.costs_usd.impact], ["po
 const DEAD_SHARE = Math.round(EX.card.share_of_losses_from_dead_pools * 100);
 
 function Card({ n, title, text, area, children }: { n: number; title: string; text: string; area: string; children: ReactNode }) {
-  return <li className="card" style={{ gridArea: area, ...at(n - 1, 90) }}><header><span className="num" aria-hidden="true">0{n}</span><h3>{title}</h3></header><p>{text}</p><div className="bn-fig">{children}</div></li>;
+  return <li className="card" style={{ gridArea: area, ...at(n - 1, 90), "--n": n - 1 } as CSSProperties}><header><span className="num" aria-hidden="true">0{n}</span><h3>{title}</h3></header><p>{text}</p><div className="bn-fig">{children}</div></li>;
 }
 
 // A number that counts up once the section is on screen.
@@ -88,20 +88,21 @@ export function Bento() {
         <p className="bn-row"><b className="bad"><Count to={meta.dead_pools} on={on} /></b>of {meta.pools.toLocaleString("en-US")} pools died<span className="hint">{DEAD_SHARE}% of this rule's losses</span></p>
       </Card>
       <Card n={3} area="count" title="Every try is counted" text="Explore on the older 70% as often as you want. The count goes into the verdict.">
-        <div className="bn-split"><i style={{ flex: 70 }} className="on">explore · 70%</i><i style={{ flex: 30 }}>final · 30% · locked</i></div>
+        <div className="bn-split"><i style={{ flex: 70 }} className="on">explore · 70%</i><i style={{ flex: 30 }}>final · 30%</i></div>
         <p className="bn-row">Rules tried<b className="bn-roll"><span>1</span><span>2</span><span>3</span></b><span className="hint">the bar to pass rises with each one</span></p>
       </Card>
+      {/* the line that takes step 3, at the end of the first row, to step 4, at the start of the second */}
+      <li className="bn-turn" aria-hidden="true"><i /><i /><b /></li>
       <Card n={4} area="frozen" title="Frozen on Solana" text="The rule's fingerprint is signed before the final period runs. After that it cannot change.">
         <p className="bn-hash mono">{(hash.match(/.{1,8}/g) ?? []).map((c, i) => <span key={i} style={at(i, 110, 900)}>{c}</span>)}</p>
         <p className="bn-row"><b className="ok bn-in" style={at(0, 0, 2000)}>✓ signed</b><a className="bn-in" style={at(0, 0, 2300)} href={`https://explorer.solana.com/tx/${meta.signature}?cluster=devnet`} target="_blank" rel="noreferrer">Solana Explorer (devnet) ↗</a></p>
       </Card>
       <Card n={5} area="tests" title="Six tests, real costs" text="The last 30% runs once. Six tests decide, and every cost is counted.">
         {/* a pass, drawn: the real example fails all six, and the line under the tests says so */}
-        <p className="bn-verdict">✓ Holds</p>
+        <p className="bn-row"><span className="bn-verdict">✓ Holds</span><span className="hint">Illustrative pass. The rule in 01 does not hold: its real costs are below.</span></p>
         <ul className="bn-tests">
           {EX.tests.map((t, i) => <li key={t.id} style={at(i, 220, 1200)}><code>{t.id}</code><span>{t.name}<small>{MEANS[t.id]}</small></span><b className="ok">pass</b></li>)}
         </ul>
-        <p className="hint">Illustrative pass. The rule in 01 does not hold; these are its real costs:</p>
         <ul className="bn-costs">
           {COSTS.map(([k, v], i) => <li key={k} style={at(i, 200, 2700)}><span>{k}</span><i style={{ "--w": `${Math.max((v / COSTS[0][1]) * 100, 2)}%` } as CSSProperties} /><b>{usd(-v)}</b></li>)}
         </ul>
