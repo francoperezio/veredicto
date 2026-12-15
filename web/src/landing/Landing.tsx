@@ -1,5 +1,5 @@
 // The landing page, in the app's own look. Three screens: the pitch over the recording of the app (cut into its
-// four steps, dimmed, as a backdrop), how it works in six cards over a fan of price paths, and the call to open it over a
+// four steps, dimmed, as a backdrop), how it works in six cards over a quiet moving grid, and the call to open it over a
 // field of candles. Both of those backdrops are WebGPU.
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "../Avatar";
@@ -55,7 +55,7 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
         </section>
 
         <section className="lp-how" id="how">
-          <Backdrop scene="paths" />
+          <Backdrop scene="grid" />
           <p className="lp-eyebrow">How it works</p>
           <h2>See what your backtest left out.</h2>
           <Bento />
