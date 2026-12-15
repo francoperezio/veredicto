@@ -6,7 +6,6 @@ __pycache__/
 .pytest_cache/
 node_modules/
 web/dist/
-/public/
 data/*
 !data/snapshots/
 data/snapshots/*
