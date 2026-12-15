@@ -23,7 +23,11 @@ export type Metrics = { trades: number; days: number; net_pnl_usd: number; perio
   sharpe: number; max_drawdown: number; win_rate: number; trades_in_dead_pools: number; forced_liquidations: number;
   pools_in_scope: number; dead_pools_in_scope: number; costs_usd: { fees: number; impact: number; network: number } };
 export type Finding = { kind: string; step: number; usd: number; title: string; detail: string; change: { field: string; value: number; label: string } | null };
-export type Exploration = { diagnosis?: Finding[]; pools?: import("./landing/Result").Pool[]; label: string; period: { from: string; to: string }; metrics: Metrics;
+// A pool the rule traded, with the stretch of candles that holds most of its trades.
+export type Mark = { entry: number; exit: number; entry_price: number; exit_price: number; net_pnl_usd: number; reason: string };
+export type Pool = { address: string; name: string; dex: string; dead: boolean; trades: number; net_pnl_usd: number;
+  bar_seconds: number; t0: number; candles: number[][]; marks: Mark[] };
+export type Exploration = { diagnosis?: Finding[]; pools?: Pool[]; label: string; period: { from: string; to: string }; metrics: Metrics;
   equity_curve: { ts: number; net_pnl_usd: number }[]; rule_sha256: string; counters: Counters };
 export type FreezeCard = { study_id: string; commit: Record<string, unknown>; commit_sha256: string; memo: string;
   memo_program: string; signer: string; signed_by_server: boolean; cluster: string; estimated_fee_sol: number; signature: string | null };

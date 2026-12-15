@@ -1,7 +1,7 @@
 // The pools a test traded most, to look through: candles, volume and the rule's own trades, with a crosshair
 // that reads the bar under the cursor (or under the arrow keys).
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import type { Pool } from "./landing/Result";
+import type { Pool } from "./api";
 
 const W = 720, H = 340, L = 8, R = 88, T = 14, PB = 232, VT = 250, VB = 314;
 const money = (v: number) => `${v < 0 ? "−" : "+"}$${Math.abs(Math.round(v)).toLocaleString("en-US")}`;

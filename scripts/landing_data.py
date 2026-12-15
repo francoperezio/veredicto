@@ -1,9 +1,8 @@
-"""Data for the landing page's 3D scenes, from the real snapshot. Run once; the output is committed.
+"""Data for the landing page, from the real snapshot. Run once; the output is committed.
 
     uv run python scripts/landing_data.py [--path data/snapshots/main]
 
-Writes web/src/landing/landing.bin (one byte per pool and time step: log hourly volume, 0..255, rows sorted by
-creation time) and web/src/landing/landing.json (the numbers the page prints, the dead flags, the placebo
+Writes web/src/landing/landing.json (the numbers the page prints, the dead flags, the placebo
 Sharpe ratios of the example rule's report, a real devnet memo, and the hero's card: the example rule's result
 in money with one traded pool's candles and trades).
 """
@@ -59,7 +58,6 @@ def main() -> None:
 
     out = ROOT / "web" / "src" / "landing"
     out.mkdir(exist_ok=True)
-    (out / "landing.bin").write_bytes(heights.tobytes())
     meta = {"pools": len(order), "dead_pools": int(dead.sum()), "steps": STEPS, "candles": int(len(snap.candles)),
             "from": verdict._iso(snap.start_ts), "to": verdict._iso(snap.end_ts),
             "dead": [int(dead[i]) for i in order],
