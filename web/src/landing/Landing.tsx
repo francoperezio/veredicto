@@ -2,8 +2,8 @@
 // four steps, dimmed, as a backdrop), how it works in six cards over a quiet moving grid, and the call to open it over a
 // field of candles. Both of those backdrops are WebGPU.
 import { useEffect, useRef, useState } from "react";
-import { Avatar } from "../Avatar";
 import { Bento } from "./Bento";
+import { Logo } from "./Logo";
 import type { Scene } from "./backdrop";
 import meta from "./landing.json";
 import "./landing.css";
@@ -36,7 +36,7 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="lp">
       <header className="lp-top">
-        <span className="brand"><Avatar id="strategies1" size={26} />FinDojo</span>
+        <Logo />
         <nav><a href="#how">How it works</a><a href="https://github.com/francoperezio/veredicto" target="_blank" rel="noreferrer">GitHub</a><OpenApp /></nav>
       </header>
 

@@ -19,6 +19,19 @@
 .lp-top nav { display: flex; align-items: center; gap: var(--s5); font-size: .9rem; }
 .lp-top nav > a:not(.lp-cta), .lp-ghost { color: #b4b4be; text-decoration: none; transition: color .2s; }
 .lp-top nav > a:not(.lp-cta):hover, .lp-ghost:hover { color: var(--ink); }
+/* the logo (Logo.tsx): candles that tick, and price lines that slide behind the name and fade out at both ends */
+.lp-logo { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 100%; }
+.lp-logo b { position: relative; font-size: 1.22rem; font-weight: 700; letter-spacing: -.03em; text-shadow: 0 0 10px var(--bg), 0 0 4px var(--bg); }
+.lp-mark { position: relative; overflow: visible; }
+.lp-mark path { stroke: currentColor; stroke-width: 3; stroke-linecap: round; } .lp-mark rect { fill: currentColor; }
+.lp-mark .ok { color: var(--ok); } .lp-mark .bad { color: var(--bad); }
+.lp-mark g { transform-box: fill-box; transform-origin: 50% 60%; animation: lp-tick 2.6s ease-in-out calc(var(--i) * -.9s) infinite; }
+@keyframes lp-tick { 0%, 100% { transform: none; } 30% { transform: translateY(-4px) scaleY(1.12); } 65% { transform: translateY(4px) scaleY(.84); } }
+.lp-lines { position: absolute; left: -14px; top: 50%; margin-top: -23px; pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 55%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 55%, transparent); }
+.lp-lines path { fill: none; stroke-width: 1.5; stroke-linejoin: round; animation: lp-slide 14s linear infinite; }
+.lp-lines .near { stroke: var(--ok); opacity: .62; } .lp-lines .far { stroke: var(--accent); opacity: .34; animation-duration: 23s; }
+@keyframes lp-slide { to { transform: translateX(-192px); } }   /* one period of Logo.tsx */
 /* the app's primary button, as a link */
 .lp-cta { display: inline-flex; align-items: center; gap: var(--s2); min-height: 34px; padding: 0 var(--s3); border-radius: 9px; font-size: .88rem;
   background: var(--ink); color: #111; font-weight: 600; text-decoration: none; transition: background .2s, transform .2s var(--ease-out), box-shadow .2s; }
@@ -143,10 +156,11 @@
 }
 @media (max-width: 760px) {
   .lp-top nav > a:not(.lp-cta) { display: none; }
+  .lp-lines { width: 215px; }   /* ends before the button */
   .lp-stats { grid-template-columns: repeat(2, auto); }
   .bn-say { grid-template-columns: 1fr; }
   .bn .bn-tests { grid-auto-flow: row; grid-template-rows: none; }
   .bn .bn-costs { gap: var(--s3); }
 }
 
-@media (prefers-reduced-motion: reduce) { .bn *, .bn *::after, .bn > .card { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .lp-logo *, .bn *, .bn *::after, .bn > .card { animation: none !important; transition: none !important; } }
