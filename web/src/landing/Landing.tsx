@@ -40,7 +40,6 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
           <div className="lp-tiles" aria-hidden="true">
             {[1, 2, 3, 4].map((i) => <video key={i} src={`/hero-${i}.mp4`} poster={`/hero-${i}.jpg`} autoPlay={!calm} muted loop playsInline preload="metadata" tabIndex={-1} />)}
           </div>
-          <p className="lp-pill"><i />Rule backtests on Solana DEX pools</p>
           <h1>Know if your trading rule works before you put money on it.</h1>
           <p className="lp-sub">Say it in a sentence. FinDojo tests it on real pools, the ones that died included, and gives a verdict anyone can check on chain.</p>
           <div className="lp-actions"><OpenApp big /><a className="lp-ghost" href="#how">See how it works</a></div>

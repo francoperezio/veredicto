@@ -37,9 +37,6 @@
 .lp-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(60% 55% at 50% 46%, #0e0e10f2 0%, #0e0e10b3 55%, transparent 100%), radial-gradient(50% 30% at 50% 0%, #4d8dff26, transparent 70%), linear-gradient(transparent 80%, var(--bg)); }
 .lp-hero > .lp-tiles, .lp-hero::after { z-index: 0; } .lp-hero > :not(.lp-tiles) { z-index: 1; }
-.lp-pill { display: inline-flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); border: 1px solid #ffffff1f; border-radius: 999px; background: #ffffff0a; backdrop-filter: blur(8px);
-  font-size: .8rem !important; color: #c9c9d1 !important; }
-.lp-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px #3fb37f33; animation: breathe 2.4s ease-in-out infinite; }
 .lp .lp-sub { font-size: clamp(1rem, 1.5vw, 1.2rem); max-width: 50ch; }
 .lp-stats { display: grid; grid-template-columns: repeat(4, auto); gap: var(--s2) var(--s7); margin: var(--s6) 0 0; }
 .lp-stats div { display: flex; flex-direction: column; gap: 2px; }
