@@ -1,8 +1,10 @@
 // The landing page, in the app's own look. Three screens: the pitch over the recording of the app (cut into its
-// four steps, dimmed, as a backdrop), how it works in six cards, and the call to open it over a WebGPU field of candles.
+// four steps, dimmed, as a backdrop), how it works in six cards over a fan of price paths, and the call to open it over a
+// field of candles. Both of those backdrops are WebGPU.
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "../Avatar";
 import { Bento } from "./Bento";
+import type { Scene } from "./backdrop";
 import meta from "./landing.json";
 import "./landing.css";
 
@@ -14,16 +16,20 @@ const STATS = [
   [String(meta.example.tests.length), "tests per verdict"],
 ];
 
-export default function Landing({ onOpen }: { onOpen: () => void }) {
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;   // no autoplay for people who asked for less motion
+// A shader behind a section. vgpu loads on its own, after the page: without WebGPU the section keeps its plain gradient.
+function Backdrop({ scene }: { scene: Scene }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [gpu, setGpu] = useState(false);
+  const [on, setOn] = useState(false);
   useEffect(() => {
     let stop: (() => void) | undefined, gone = false;
-    // vgpu loads on its own, after the page: without WebGPU the closing screen keeps its plain gradient
-    if ("gpu" in navigator) import("./backdrop").then((m) => m.startBackdrop(canvas.current!)).then((s) => { if (gone) s(); else { stop = s; setGpu(true); } }).catch(() => {});
+    if ("gpu" in navigator) import("./backdrop").then((m) => m.startBackdrop(canvas.current!, scene)).then((s) => { if (gone) s(); else { stop = s; setOn(true); } }).catch(() => {});
     return () => { gone = true; stop?.(); };
-  }, []);
+  }, [scene]);
+  return <canvas ref={canvas} className={on ? "on" : undefined} aria-hidden="true" />;
+}
+
+export default function Landing({ onOpen }: { onOpen: () => void }) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;   // no autoplay for people who asked for less motion
   const OpenApp = ({ big }: { big?: boolean }) => (
     <a href="/app" className={big ? "lp-cta big" : "lp-cta"} onClick={(e) => { e.preventDefault(); onOpen(); }}>Open app <span aria-hidden="true">→</span></a>
   );
@@ -49,13 +55,14 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
         </section>
 
         <section className="lp-how" id="how">
+          <Backdrop scene="paths" />
           <p className="lp-eyebrow">How it works</p>
           <h2>Say it. Explore it. Freeze it. Run it.</h2>
           <Bento />
         </section>
 
-        <section className={gpu ? "lp-last gpu" : "lp-last"}>
-          <canvas ref={canvas} aria-hidden="true" />
+        <section className="lp-last">
+          <Backdrop scene="candles" />
           <h2>Test your rule before the market does.</h2>
           <p>Say it in a sentence. Get the verdict in minutes.</p>
           <OpenApp big />

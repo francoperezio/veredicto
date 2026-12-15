@@ -1,14 +1,18 @@
-// The closing screen's WebGPU backdrop, on vgpu: one fragment shader straight to the canvas.
+// The landing's WebGPU backdrops, on vgpu: one fragment shader straight to the canvas.
 // It draws only while the canvas is on screen. Throws where WebGPU is missing: the page then keeps its plain gradient.
 import { clock, effect, frameLoop, init, surface } from "vgpu";
-import candlesWgsl from "./candles.wgsl";
+import candles from "./candles.wgsl";
+import paths from "./paths.wgsl";
 
-export async function startBackdrop(canvas: HTMLCanvasElement): Promise<() => void> {
+const SHADERS = { candles, paths };
+export type Scene = keyof typeof SHADERS;
+
+export async function startBackdrop(canvas: HTMLCanvasElement, scene: Scene): Promise<() => void> {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const gpu = await init();
   try {
     const out = surface(gpu, canvas, { dpr: [1, 1.5] });
-    const fx = effect(gpu, candlesWgsl, { label: "candles", set: { params: { time: 0, aspect: 1, pad0: 0, pad1: 0 } } });
+    const fx = effect(gpu, SHADERS[scene], { label: scene, set: { params: { time: 0, aspect: 1, pad0: 0, pad1: 0 } } });
     await fx.compile(out);
     const time = clock(gpu);
     let visible = false;

@@ -6,6 +6,7 @@
   background: linear-gradient(180deg, #fff 30%, #a9a9b4); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lp h1 { font-size: clamp(2.3rem, 5.4vw, 4.4rem); line-height: 1.02; letter-spacing: -.045em; max-width: 18ch; }
 .lp h2 { font-size: clamp(1.8rem, 3.6vw, 2.9rem); line-height: 1.06; letter-spacing: -.04em; }
+.lp main { max-width: none; width: auto; margin: 0; padding: 0; }   /* edge to edge: the app caps its own main */
 /* three sections, each one screen tall under the sticky bar */
 .lp section { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--s4);
   padding: var(--s8) var(--pad); min-height: calc(100vh - 57px); scroll-margin-top: 57px; }
@@ -31,7 +32,7 @@
 .lp-hero > :not(.lp-tiles) { animation: rise 700ms var(--ease-out) both; }
 .lp-hero > :nth-child(3) { animation-delay: 80ms; } .lp-hero > :nth-child(4) { animation-delay: 160ms; } .lp-hero > :nth-child(5) { animation-delay: 240ms; } .lp-hero > :nth-child(6) { animation-delay: 320ms; }
 .lp section > .lp-tiles { position: absolute; inset: 0; padding: var(--s4); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: var(--s4);
-  opacity: .34; filter: blur(1.5px); pointer-events: none; animation: fade 1.2s ease both; }
+  opacity: .34; filter: blur(3px); pointer-events: none; animation: fade 1.2s ease both; }
 .lp-tiles video { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top left; border: 1px solid #ffffff2e; border-radius: 16px; background: var(--panel); }
 /* dark where the words sit, light from the accent above, and a fade into the next screen */
 .lp-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -51,7 +52,7 @@
 .bn { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; gap: var(--s3); width: min(1280px, 100%); text-align: left;
   grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "say say dead tests" "count frozen run tests"; }
 .bn:not(.on) *, .bn:not(.on) > .card { animation-play-state: paused !important; }
-.bn > .card { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); min-width: 0; overflow: hidden; border-color: #ffffff14; background: linear-gradient(180deg, #1d1d21, #17171a);
+.bn > .card { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); min-width: 0; overflow: hidden; border-color: #ffffff14; background: linear-gradient(180deg, #1d1d21eb, #17171ae0);
   animation: rise 600ms var(--ease-out) var(--d, 0ms) both; transition: border-color .25s, transform .25s var(--ease-out); }
 .bn > .card:hover { border-color: #ff9f1c80; transform: translateY(-2px); }
 /* card headers read like a trading terminal's panel bar: an amber block with the step, the title beside it, edge to edge */
@@ -111,7 +112,7 @@
 /* Closing screen: the WebGPU candles behind the call (backdrop.ts); a plain gradient where there is no WebGPU. */
 .lp-last { border-top: 1px solid #ffffff12; background: radial-gradient(50% 45% at 50% 100%, #4d8dff24, transparent 70%); }
 .lp section > canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s ease; }
-.lp-last.gpu > canvas { opacity: 1; }
+.lp section > canvas.on { opacity: 1; }
 .lp-foot { display: flex; justify-content: center; gap: var(--s5); flex-wrap: wrap; padding: var(--s5) var(--pad) var(--s6); color: var(--muted); font-size: .85rem; border-top: 1px solid #ffffff12; }
 .lp-foot a { color: var(--muted); }
 
