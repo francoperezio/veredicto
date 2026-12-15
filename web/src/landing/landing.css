@@ -4,7 +4,7 @@
 .lp { --pad: clamp(var(--s4), 5vw, var(--s8)); color: var(--ink); min-height: 100vh; }
 .lp h1, .lp h2 { margin: 0; font-weight: 600; text-wrap: balance;
   background: linear-gradient(180deg, #fff 30%, #a9a9b4); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lp h1 { font-size: clamp(2.3rem, 5.4vw, 4.4rem); line-height: 1.02; letter-spacing: -.045em; max-width: 18ch; }
+.lp h1 { font-size: clamp(2.3rem, 5.4vw, 4.4rem); line-height: 1.02; letter-spacing: -.045em; }
 .lp h2 { font-size: clamp(1.8rem, 3.6vw, 2.9rem); line-height: 1.06; letter-spacing: -.04em; }
 .lp main { max-width: none; width: auto; margin: 0; padding: 0; }   /* edge to edge: the app caps its own main */
 /* three sections, each one screen tall under the sticky bar */

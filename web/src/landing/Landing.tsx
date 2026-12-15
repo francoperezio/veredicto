@@ -46,8 +46,8 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
           <div className="lp-tiles" aria-hidden="true">
             {[1, 2, 3, 4].map((i) => <video key={i} src={`/hero-${i}.mp4`} poster={`/hero-${i}.jpg`} autoPlay={!calm} muted loop playsInline preload="metadata" tabIndex={-1} />)}
           </div>
-          <h1>Know if your trading rule works before you put money on it.</h1>
-          <p className="lp-sub">Say it in a sentence. FinDojo tests it on real pools, the ones that died included, and gives a verdict anyone can check on chain.</p>
+          <h1>Your backtest made money. <br />Your wallet didn’t.</h1>
+          <p className="lp-sub">Dead pools left out, endless retries, fees ignored: that is how a losing rule looks like a winner. FinDojo puts all three back and gives you a verdict before you put money in.</p>
           <div className="lp-actions"><OpenApp big /><a className="lp-ghost" href="#how">See how it works</a></div>
           <dl className="lp-stats">
             {STATS.map(([n, label]) => <div key={label}><dt>{n}</dt><dd>{label}</dd></div>)}
@@ -57,14 +57,14 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
         <section className="lp-how" id="how">
           <Backdrop scene="paths" />
           <p className="lp-eyebrow">How it works</p>
-          <h2>Say it. Explore it. Freeze it. Run it.</h2>
+          <h2>See what your backtest left out.</h2>
           <Bento />
         </section>
 
         <section className="lp-last">
           <Backdrop scene="candles" />
-          <h2>Test your rule before the market does.</h2>
-          <p>Say it in a sentence. Get the verdict in minutes.</p>
+          <h2>Find out here. It’s cheaper.</h2>
+          <p>One sentence in. A verdict in minutes, before your money is in.</p>
           <OpenApp big />
         </section>
       </main>

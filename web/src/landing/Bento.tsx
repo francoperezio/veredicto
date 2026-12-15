@@ -73,7 +73,7 @@ export function Bento() {
   const hash = meta.memo.split(":").pop()!;
   return (
     <ol className={on ? "bn on" : "bn"} ref={box}>
-      <Card n={1} area="say" title="Say it" text="Type or dictate the rule in your own words. It becomes fields you confirm.">
+      <Card n={1} area="say" title="Say it, no code" text="Type or dictate the rule in your own words. You confirm every value before it runs.">
         <div className="bn-say">
           <p className="bubble">{words.map((w, i) => <span key={i} style={at(i, 40, 300)}>{w} </span>)}</p>
           <ul>
@@ -83,21 +83,21 @@ export function Bento() {
           </ul>
         </div>
       </Card>
-      <Card n={2} area="dead" title="Dead pools included" text="Most backtests only see the pools that survived. Here the dead ones stay in.">
+      <Card n={2} area="dead" title="Dead pools stay in" text="Most backtests skip the pools that died. Your money would have been in them.">
         <div className="bn-pools" aria-hidden="true">{(meta.dead as number[]).map((d, i) => <i key={i} className={d ? "dead" : undefined} style={d ? at(i % 97, 22, 700) : undefined} />)}</div>
         <p className="bn-row"><b className="bad"><Count to={meta.dead_pools} on={on} /></b>of {meta.pools.toLocaleString("en-US")} pools died<span className="hint">{DEAD_SHARE}% of this rule's losses</span></p>
       </Card>
-      <Card n={3} area="count" title="Every try is counted" text="Explore on the older 70% as often as you want. The count goes into the verdict.">
+      <Card n={3} area="count" title="Retries count" text="Tweak a rule enough times and one version looks good by luck. Each try raises the bar.">
         <div className="bn-split"><i style={{ flex: 70 }} className="on">explore · 70%</i><i style={{ flex: 30 }}>final · 30%</i></div>
         <p className="bn-row">Rules tried<b className="bn-roll"><span>1</span><span>2</span><span>3</span></b><span className="hint">the bar to pass rises with each one</span></p>
       </Card>
       {/* the line that takes step 3, at the end of the first row, to step 4, at the start of the second */}
       <li className="bn-turn" aria-hidden="true"><i /><i /><b /></li>
-      <Card n={4} area="frozen" title="Frozen on Solana" text="The rule's fingerprint is signed before the final period runs. After that it cannot change.">
+      <Card n={4} area="frozen" title="Locked on Solana" text="The rule is signed on chain before its final test. No quiet edits after a bad result.">
         <p className="bn-hash mono">{(hash.match(/.{1,8}/g) ?? []).map((c, i) => <span key={i} style={at(i, 110, 900)}>{c}</span>)}</p>
         <p className="bn-row"><b className="ok bn-in" style={at(0, 0, 2000)}>✓ signed</b><a className="bn-in" style={at(0, 0, 2300)} href={`https://explorer.solana.com/tx/${meta.signature}?cluster=devnet`} target="_blank" rel="noreferrer">Solana Explorer (devnet) ↗</a></p>
       </Card>
-      <Card n={5} area="tests" title="Six tests, real costs" text="The last 30% runs once. Six tests decide, and every cost is counted.">
+      <Card n={5} area="tests" title="Six tests, every fee" text="One run on history the rule never saw, with price impact and fees taken out.">
         {/* a pass, drawn: the real example fails all six, and the line under the tests says so */}
         <p className="bn-row"><span className="bn-verdict">✓ Holds</span><span className="hint">Illustrative pass. The rule in 01 does not hold: its real costs are below.</span></p>
         <ul className="bn-tests">
@@ -107,7 +107,7 @@ export function Bento() {
           {COSTS.map(([k, v], i) => <li key={k} style={at(i, 200, 2700)}><span>{k}</span><i style={{ "--w": `${Math.max((v / COSTS[0][1]) * 100, 2)}%` } as CSSProperties} /><b>{usd(-v)}</b></li>)}
         </ul>
       </Card>
-      <Card n={6} area="run" title="Run it live" text="Follow the rule on prices that keep arriving. Real prices, simulated money.">
+      <Card n={6} area="run" title="Paper before money" text="Follow the rule live: real prices, simulated money, nothing to lose.">
         <Live on={on} />
       </Card>
     </ol>
