@@ -1,8 +1,8 @@
 // The landing page, in the app's own look. Three screens: the pitch over the recording of the app (cut into its
-// four steps, dimmed, as a backdrop), the flow step by step, and the call to open it over a WebGPU field of candles.
+// four steps, dimmed, as a backdrop), how it works in six cards, and the call to open it over a WebGPU field of candles.
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "../Avatar";
-import { Flow } from "./Flow";
+import { Bento } from "./Bento";
 import meta from "./landing.json";
 import "./landing.css";
 
@@ -51,8 +51,8 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
 
         <section className="lp-how" id="how">
           <p className="lp-eyebrow">How it works</p>
-          <h2>Say it. Explore it. Freeze it.</h2>
-          <Flow />
+          <h2>Say it. Explore it. Freeze it. Run it.</h2>
+          <Bento />
         </section>
 
         <section className={gpu ? "lp-last gpu" : "lp-last"}>

@@ -65,7 +65,8 @@ def main() -> None:
             "placebo_sharpes": [round(float(s), 3) for s in report["charts"]["G3"]["placebo_sharpes"]],
             "sharpe": round(float(t4["sharpe"]), 3), "placebo_threshold": round(float(t4["placebo_threshold"]), 3),
             "share_of_placebos_beaten": round(float(t4["share_of_placebos_beaten"]), 3),
-            "memo": memo["memo"], "signature": memo["signature"], "example": example}
+            "memo": memo["memo"], "signature": memo["signature"], "example": example,
+            "costs_usd": {k: round(float(v), 2) for k, v in report["metrics"]["costs_usd"].items()}}
     (out / "landing.json").write_text(json.dumps(meta, separators=(",", ":")))
     print(f"{meta['pools']} pools, {meta['dead_pools']} dead, {heights.size} bytes, verdict {meta['verdict']}, "
           f"sharpe {meta['sharpe']} vs placebo threshold {meta['placebo_threshold']}")
