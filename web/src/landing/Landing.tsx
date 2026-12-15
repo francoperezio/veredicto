@@ -10,10 +10,10 @@ import "./landing.css";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 const STATS = [
-  [fmt(meta.pools), "Solana pools"],
-  [fmt(meta.dead_pools), "dead pools, kept in"],
-  [fmt(meta.candles), "hourly candles"],
-  [String(meta.example.tests.length), "tests per verdict"],
+  [fmt(meta.pools), "Solana pools tested"],
+  [fmt(meta.dead_pools), "pools that died, still counted"],
+  [fmt(meta.candles), "hourly price candles"],
+  [String(meta.example.tests.length), "checks before a verdict"],
 ];
 
 // A shader behind a section. vgpu loads on its own, after the page: without WebGPU the section keeps its plain gradient.
@@ -31,7 +31,7 @@ function Backdrop({ scene }: { scene: Scene }) {
 export default function Landing({ onOpen }: { onOpen: () => void }) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;   // no autoplay for people who asked for less motion
   const OpenApp = ({ big }: { big?: boolean }) => (
-    <a href="/app" className={big ? "lp-cta big" : "lp-cta"} onClick={(e) => { e.preventDefault(); onOpen(); }}>Open app <span aria-hidden="true">→</span></a>
+    <a href="/app" className={big ? "lp-cta big" : "lp-cta"} onClick={(e) => { e.preventDefault(); onOpen(); }}>Test my rule <span aria-hidden="true">→</span></a>
   );
   return (
     <div className="lp">
@@ -47,7 +47,7 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
             {[1, 2, 3, 4].map((i) => <video key={i} src={`/hero-${i}.mp4`} poster={`/hero-${i}.jpg`} autoPlay={!calm} muted loop playsInline preload="metadata" tabIndex={-1} />)}
           </div>
           <h1>Your backtest made money. <br />Your wallet didn’t.</h1>
-          <p className="lp-sub">Dead pools left out, endless retries, fees ignored: that is how a losing rule looks like a winner. FinDojo puts all three back and gives you a verdict before you put money in.</p>
+          <p className="lp-sub">Describe your trading rule in plain words, no code. FinDojo tests it on real Solana history, with the pools that died and every fee included, and tells you if it holds before you risk real money.</p>
           <div className="lp-actions"><OpenApp big /><a className="lp-ghost" href="#how">See how it works</a></div>
           <dl className="lp-stats">
             {STATS.map(([n, label]) => <div key={label}><dt>{n}</dt><dd>{label}</dd></div>)}
@@ -57,20 +57,20 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
         <section className="lp-how" id="how">
           <Backdrop scene="grid" />
           <p className="lp-eyebrow">How it works</p>
-          <h2>See what your backtest left out.</h2>
+          <h2>How FinDojo tests your rule</h2>
           <Bento />
         </section>
 
         <section className="lp-last">
           <Backdrop scene="candles" />
-          <h2>Find out here. It’s cheaper.</h2>
-          <p>One sentence in. A verdict in minutes, before your money is in.</p>
+          <h2>Find out before your money does.</h2>
+          <p>One sentence in, no code. In minutes you get a verdict: holds, does not hold, or not enough data.</p>
           <OpenApp big />
         </section>
       </main>
 
       <footer className="lp-foot">
-        <span>Data provided by CoinGecko</span><span>Commitments on Solana</span>
+        <span>Data provided by CoinGecko</span><span>Rules locked on Solana, anyone can verify</span>
         <a href="https://github.com/francoperezio/veredicto" target="_blank" rel="noreferrer">GitHub</a>
       </footer>
     </div>
