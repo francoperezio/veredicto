@@ -22,9 +22,43 @@
     <meta name="twitter:title" content="FinDojo · Test your Solana trading rule before you risk real money" />
     <meta name="twitter:description" content="Describe it in plain words, no code. Tested on real Solana DEX history, with the pools that died and every fee included." />
     <meta name="twitter:image" content="https://getfindojo.vercel.app/og.png" />
-    <style>html, body { background: #0e0e10; }</style>
+    <style>
+      html, body { background: #0e0e10; }
+      /* The landing's loader: inline, so it paints with the first byte of the page. Landing.tsx takes it away (html.ready);
+         if the script never arrives, it leaves on its own after 9 s. */
+      #boot { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; overflow: hidden; background: #0e0e10; animation: boot-gone .5s 9s both;
+        transition: opacity .6s ease, visibility .6s; font: 700 1.35rem/1 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: -.03em; color: #ececf0; }
+      #boot .line { position: absolute; left: 0; top: 50%; width: 100%; height: 44vh; transform: translateY(-50%); -webkit-mask-image: radial-gradient(22% 60% at 50% 50%, #0000 40%, #000); mask-image: radial-gradient(22% 60% at 50% 50%, #0000 40%, #000); }
+      #boot .line path { fill: none; stroke: #3fb37f; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 1; animation: boot-draw 1.5s cubic-bezier(.5, 0, .2, 1) both; filter: drop-shadow(0 0 8px #3fb37f99); }
+      #boot .line path + path { stroke: #4d8dff; opacity: .45; animation-duration: 2s; }
+      #boot div { position: relative; display: grid; justify-items: center; gap: 18px; transition: transform .6s cubic-bezier(.5, 0, .2, 1), filter .6s; }
+      #boot g { transform-box: fill-box; transform-origin: 50% 60%; animation: boot-rise .5s cubic-bezier(.2, .8, .2, 1.2) calc(var(--i) * 110ms) both, boot-tick 1.3s ease-in-out calc(.5s + var(--i) * 150ms) infinite; }
+      #boot b { animation: boot-name .5s ease .35s both; }
+      html.ready #boot { opacity: 0; visibility: hidden; } html.ready #boot div { transform: scale(1.7); filter: blur(6px); }
+      @keyframes boot-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+      @keyframes boot-rise { from { transform: scaleY(0); opacity: 0; } }
+      @keyframes boot-tick { 0%, 100% { transform: none; } 30% { transform: translateY(-5px) scaleY(1.14); } 65% { transform: translateY(5px) scaleY(.82); } }
+      @keyframes boot-name { from { opacity: 0; transform: translateY(8px); } }
+      @keyframes boot-gone { to { opacity: 0; visibility: hidden; } }
+      @media (prefers-reduced-motion: reduce) { #boot * { animation: none !important; } }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-label="Loading FinDojo">
+      <svg class="line" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+        <path pathLength="1" d="M0 220L70 190L120 205L190 150L250 175L320 120L390 160L450 130L520 185L590 150L660 170L730 110L800 140L870 80L940 115L1010 60L1080 90L1140 40L1200 55" />
+        <path pathLength="1" d="M0 90L80 120L150 95L230 140L300 125L380 180L450 160L530 205L610 180L690 220L770 195L850 235L930 205L1010 240L1090 215L1200 250" />
+      </svg>
+      <div>
+        <svg viewBox="6 6 52 48" width="76" height="70" aria-hidden="true" stroke-width="3" stroke-linecap="round">
+          <g style="--i:0" fill="#3fb37f" stroke="#3fb37f"><path d="M17 16V48" /><rect x="11" y="26" width="12" height="16" rx="3" stroke="none" /></g>
+          <g style="--i:1" fill="#ef5b5b" stroke="#ef5b5b"><path d="M32 10V50" /><rect x="26" y="16" width="12" height="24" rx="3" stroke="none" /></g>
+          <g style="--i:2" fill="#3fb37f" stroke="#3fb37f"><path d="M47 14V48" /><rect x="41" y="20" width="12" height="18" rx="3" stroke="none" /></g>
+        </svg>
+        <b>FinDojo</b>
+      </div>
+    </div>
+    <script>if (location.pathname !== "/") document.getElementById("boot").remove();</script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

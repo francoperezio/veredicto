@@ -30,6 +30,14 @@ function Backdrop({ scene }: { scene: Scene }) {
 
 export default function Landing({ onOpen }: { onOpen: () => void }) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;   // no autoplay for people who asked for less motion
+  // take the loader of index.html away: it stays for at least 1.1 s since the page opened, so it never just flickers
+  useEffect(() => {
+    const t = setTimeout(() => {
+      document.documentElement.classList.add("ready");
+      setTimeout(() => document.getElementById("boot")?.remove(), 700);
+    }, Math.max(0, 1100 - performance.now()));
+    return () => clearTimeout(t);
+  }, []);
   const OpenApp = ({ big }: { big?: boolean }) => (
     <a href="/app" className={big ? "lp-cta big" : "lp-cta"} onClick={(e) => { e.preventDefault(); onOpen(); }}>Test my rule <span aria-hidden="true">→</span></a>
   );

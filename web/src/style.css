@@ -723,3 +723,4 @@ img, svg[role=img], figure { animation: fade 500ms ease-out both; }
 .chart.motion .beats { padding-left: 1.2rem; margin: var(--s3) 0 0; }
 @keyframes word-in { from { opacity: 0; transform: translateY(.55em); } }
 @media (prefers-reduced-motion: reduce) { .chart.motion .word { animation: none; } }
+.landing-boot { position: fixed; inset: 0; background: var(--bg); }
