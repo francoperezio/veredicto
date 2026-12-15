@@ -4,7 +4,7 @@ import { CSSProperties, ReactNode, useEffect, useRef, useState } from "react";
 import meta from "./landing.json";
 
 type Mark = { entry: number; exit: number; net_pnl_usd: number };
-const EX = meta.example as unknown as { text: string; tests: { id: string; name: string; passed: boolean }[];
+const EX = meta.example as unknown as { text: string; tests: { id: string; name: string }[];
   card: { share_of_losses_from_dead_pools: number; pool: { name: string; candles: number[][]; marks: Mark[] } } };
 const at = (i: number, ms = 60, from = 0) => ({ "--d": `${from + i * ms}ms` }) as CSSProperties;   // stagger: the i-th piece starts later
 const usd = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
@@ -16,7 +16,7 @@ const COSTS: [string, number][] = [["price impact", meta.costs_usd.impact], ["po
 const DEAD_SHARE = Math.round(EX.card.share_of_losses_from_dead_pools * 100);
 
 function Card({ n, title, text, area, children }: { n: number; title: string; text: string; area: string; children: ReactNode }) {
-  return <li className="card" style={{ gridArea: area, ...at(n - 1, 90) }}><header><span className="num" aria-hidden="true">{n}</span><h3>{title}</h3></header><p>{text}</p><div className="bn-fig">{children}</div></li>;
+  return <li className="card" style={{ gridArea: area, ...at(n - 1, 90) }}><header><span className="num" aria-hidden="true">0{n}</span><h3>{title}</h3></header><p>{text}</p><div className="bn-fig">{children}</div></li>;
 }
 
 // A number that counts up once the section is on screen.
@@ -96,10 +96,12 @@ export function Bento() {
         <p className="bn-row"><b className="ok bn-in" style={at(0, 0, 2000)}>✓ signed</b><a className="bn-in" style={at(0, 0, 2300)} href={`https://explorer.solana.com/tx/${meta.signature}?cluster=devnet`} target="_blank" rel="noreferrer">Solana Explorer (devnet) ↗</a></p>
       </Card>
       <Card n={5} area="tests" title="Six tests, real costs" text="The last 30% runs once. Six tests decide, and every cost is counted.">
-        <p className="bn-verdict">{EX.tests.every((t) => t.passed) ? "Holds" : "Does not hold"}</p>
+        {/* a pass, drawn: the real example fails all six, and the line under the tests says so */}
+        <p className="bn-verdict">✓ Holds</p>
         <ul className="bn-tests">
-          {EX.tests.map((t, i) => <li key={t.id} style={at(i, 220, 1200)}><code>{t.id}</code><span>{t.name}<small>{MEANS[t.id]}</small></span><b className={t.passed ? "ok" : "bad"}>{t.passed ? "pass" : "fail"}</b></li>)}
+          {EX.tests.map((t, i) => <li key={t.id} style={at(i, 220, 1200)}><code>{t.id}</code><span>{t.name}<small>{MEANS[t.id]}</small></span><b className="ok">pass</b></li>)}
         </ul>
+        <p className="hint">Illustrative pass. The rule in 01 does not hold; these are its real costs:</p>
         <ul className="bn-costs">
           {COSTS.map(([k, v], i) => <li key={k} style={at(i, 200, 2700)}><span>{k}</span><i style={{ "--w": `${Math.max((v / COSTS[0][1]) * 100, 2)}%` } as CSSProperties} /><b>{usd(-v)}</b></li>)}
         </ul>

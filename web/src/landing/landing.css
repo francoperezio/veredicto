@@ -43,19 +43,23 @@
 .lp-stats dt { font-family: var(--mono); font-size: clamp(1.2rem, 2vw, 1.6rem); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .lp-stats dd { margin: 0; color: var(--muted); font-size: .8rem; }
 
+.lp-how .lp-eyebrow { color: #ff9f1c !important; }
+.lp section.lp-how { padding-block: var(--s6); }
 .lp-how { border-top: 1px solid #ffffff12; background: radial-gradient(45% 35% at 50% 0%, #4d8dff14, transparent 70%); }
 
 /* How it works: six cards at once. Nothing moves until the section is on screen (.on). Keyframes come from style.css. */
 .bn { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; gap: var(--s3); width: min(1280px, 100%); text-align: left;
   grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "say say dead tests" "count frozen run tests"; }
 .bn:not(.on) *, .bn:not(.on) > .card { animation-play-state: paused !important; }
-.bn > .card { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); min-width: 0; border-color: #ffffff14; background: linear-gradient(180deg, #1d1d21, #17171a);
+.bn > .card { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); min-width: 0; overflow: hidden; border-color: #ffffff14; background: linear-gradient(180deg, #1d1d21, #17171a);
   animation: rise 600ms var(--ease-out) var(--d, 0ms) both; transition: border-color .25s, transform .25s var(--ease-out); }
-.bn > .card:hover { border-color: #4d8dff55; transform: translateY(-2px); }
-.bn header { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
+.bn > .card:hover { border-color: #ff9f1c80; transform: translateY(-2px); }
+/* card headers read like a trading terminal's panel bar: an amber block with the step, the title beside it, edge to edge */
+.bn header { display: flex; align-items: stretch; justify-content: flex-start; margin: calc(var(--s4) * -1) calc(var(--s4) * -1) var(--s1); min-height: 58px; border-bottom: 1px solid #ff9f1c59; background: linear-gradient(90deg, #ff9f1c26, transparent 75%); }
 .bn h3, .bn p { margin: 0; }
+.bn h3 { align-self: center; padding: var(--s2) var(--s3); font-size: 1.32rem; font-weight: 650; line-height: 1.08; letter-spacing: -.035em; color: #fff; }
 .bn > .card > p { color: #b4b4be; font-size: .9rem; }
-.bn .num { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #4d8dff22; color: var(--accent); font-family: var(--mono); font-size: .72rem; font-weight: 600; }
+.bn .num { flex: none; display: grid; place-items: center; padding: 0 var(--s3); background: #ff9f1c; color: #14100a; font-family: var(--mono); font-size: 2.3rem; font-weight: 800; line-height: 1; letter-spacing: -.08em; }
 .bn-fig { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); min-width: 0; }
 .bn .ok { color: var(--ok); } .bn .bad { color: var(--bad); }
 .bn-row { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; font-size: .88rem; color: #c4c4cc; }
@@ -86,12 +90,11 @@
 
 .bn-hash { display: flex; flex-wrap: wrap; gap: 2px var(--s2); color: #9ec2ff; font-size: .82rem !important; }
 
-.bn-verdict { font-size: 1.7rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--bad); animation: pop 500ms var(--ease-out) 900ms both; }
+.bn-verdict { font-size: 1.7rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--ok); animation: pop 500ms var(--ease-out) 900ms both; }
 .bn-tests li { display: grid; grid-template-columns: 1.8em 1fr auto; gap: var(--s2); align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .85rem; animation-name: from-right; }
 .bn-tests code { background: none; padding: 0; color: var(--muted); font-size: .72rem; }
 .bn-tests small { display: block; color: var(--muted); font-size: .74rem; line-height: 1.3; }
 .bn-tests b, .bn-costs b { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; }
-.bn-costs { margin-top: var(--s2); }
 .bn-costs li { display: grid; grid-template-columns: 6.5em 1fr 4em; gap: var(--s2); align-items: center; font-size: .8rem; color: #c4c4cc; }
 .bn-costs i { height: 6px; border-radius: 3px; background: var(--bad); width: var(--w); transform-origin: left; animation: bn-grow 900ms var(--ease-out) calc(var(--d) + 200ms) both; }
 .bn-costs b { text-align: right; color: var(--bad); }
