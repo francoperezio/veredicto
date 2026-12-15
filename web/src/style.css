@@ -56,9 +56,17 @@ aside nav { display: flex; flex-direction: column; gap: 2px; overflow: auto; fle
 .brand-row { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .to-landing { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--muted); text-decoration: none; transition: background 180ms, color 180ms, transform 180ms; }
 .to-landing:hover { background: var(--raised); color: var(--ink); transform: translateX(-2px); }
-.avatar { animation: coin 7s var(--ease-out) infinite, hue 12s linear infinite; }
-@keyframes coin { 0%, 78% { transform: rotateY(0); } 100% { transform: rotateY(360deg); } }
-@keyframes hue { to { filter: hue-rotate(360deg); } }
+/* the mascot: flat, and alive. --d (from the study's id) starts each one somewhere else in its loop */
+.avatar .m-head { transform-origin: 20px 30px; animation: sway 6s ease-in-out var(--d, 0s) infinite; }
+.avatar .m-eyes { transform-box: fill-box; transform-origin: center; animation: look 5.2s ease-in-out var(--d, 0s) infinite; }
+.avatar .m-ear { transform-box: fill-box; transform-origin: 85% 75%; animation: flick 7.4s ease-in-out var(--d, 0s) infinite; }
+.avatar .m-ear2 { transform-origin: 15% 75%; animation-name: flick2; animation-duration: 9.1s; }
+.study:hover .m-head, .brand:hover .m-head, .chip:hover .m-head { animation: nod 500ms var(--ease-out); }
+@keyframes sway { 0%, 100% { transform: none; } 30% { transform: translateY(-.7px) rotate(-3.5deg); } 70% { transform: translateY(.3px) rotate(3deg); } }
+@keyframes look { 0%, 20%, 26%, 44%, 62%, 68%, 90%, 100% { transform: none; } 23%, 65% { transform: scaleY(.08); } 48%, 58% { transform: translateX(1.3px); } 72%, 84% { transform: translateX(-1.3px); } }
+@keyframes flick { 0%, 80%, 100% { transform: none; } 85% { transform: rotate(-16deg); } 91% { transform: rotate(7deg); } }
+@keyframes flick2 { 0%, 55%, 70%, 100% { transform: none; } 60% { transform: rotate(16deg); } 65% { transform: rotate(-7deg); } }
+@keyframes nod { 40% { transform: translateY(-1.6px) scale(1.07); } }
 .study .lines { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
 .study strong, .study small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .study strong { font-weight: 500; font-size: .93rem; }

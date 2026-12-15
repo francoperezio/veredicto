@@ -11,7 +11,7 @@ colors:
   ok: "#3fb37f"
   bad: "#ef5b5b"
   warn: "#e5a83b"
-  study: ["#f2367a", "#2f7bf5", "#f26b2a", "#8b5cf6", "#22c55e", "#a0623a", "#14b8a6", "#ef4444"]   # one per study, from its id
+  study: ["#4d8dff", "#3fb37f", "#ef5b5b", "#e5a83b"]   # one per study, from its id: accent, ok, bad, warn
 type:
   family: "Inter, system-ui"
   mono: "ui-monospace, SF Mono, Menlo"
@@ -27,13 +27,13 @@ sizes:
 
 ## Direction
 
-A dark chat app, after Grok Bot. **Each strategy is a chat**: the sidebar lists only the strategies (coloured face, title, last message, a blue dot when a frozen one waits for its verdict), the "+" opens an empty chat with the text box focused, and the chat takes the rule's short title once it is confirmed. Everything that is not a strategy lives in **Settings** (the gear row at the foot of the sidebar), in tabs: Analogies, Data, Access key, Archived.
+A dark chat app, after Grok Bot. **Each strategy is a chat**: the sidebar lists only the strategies (a bull mascot in the study's colour, title, last message, a blue dot when a frozen one waits for its verdict), the "+" opens an empty chat with the text box focused, and the chat takes the rule's short title once it is confirmed. Everything that is not a strategy lives in **Settings** (the gear row at the foot of the sidebar), in tabs: Analogies, Data, Access key, Archived.
 
 Data screens take their shapes from the Starr kit (`~/repos/proyectos-lokos/finde-27-11/starr/COMPONENTES.md`): breadcrumbs, big figures in a row with vertical rules, section headers with a meta note on the right, underline and pill tabs, tall table rows, key-value lists. Colours stay the ones above; Starr lends sizes and forms, never colour.
 
 ## Colour
 
-Only the tokens above, as CSS variables in `web/src/style.css`. Green and red mean result up or down and test passed or failed, nothing else. The study colour appears in its face, its chip and its send button. Charts on screen use the same tokens; the PNG downloads stay light.
+Only the tokens above, as CSS variables in `web/src/style.css`. Green and red mean result up or down and test passed or failed, nothing else. The study colour appears in its mascot, its chip and its send button. Charts on screen use the same tokens; the PNG downloads stay light.
 
 ## Type
 
@@ -53,7 +53,7 @@ Every gap, margin and padding is a step of the scale (`--s1` to `--s8`). Within 
 | `Tabs` | `underline` for views, `pill` for a small choice (horizon) |
 | `SearchField` | search with a magnifier, field height |
 | `KV` | label left, value right, one row each |
-| `Avatar` (`Avatar.tsx`) | the study's face |
+| `Avatar` (`Avatar.tsx`) | the study's mascot: a bull whose kind (horns, markings, forelock, frown, nose ring) comes from the id; flat, it sways and blinks |
 
 ## Layout
 
