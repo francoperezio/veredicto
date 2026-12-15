@@ -16,12 +16,16 @@
 .lp-cta:hover { background: #fff; }
 .lp-cta.big { min-height: var(--field-h); padding: 0 var(--s5); font-size: 1rem; }
 
-/* Hero: the pitch over the recording, which fills the screen dimmed and a little out of focus. */
-.lp .lp-hero { position: relative; overflow: hidden; }
-.lp-hero > :not(.lp-bg) { position: relative; }
-.lp-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: .3; filter: blur(2px); transform: scale(1.02); pointer-events: none; }   /* the scale hides the blur's soft edge */
-.lp .lp-hero h1 { font-size: clamp(2.2rem, 5vw, 4rem); text-shadow: 0 2px 30px var(--bg); }
-.lp .lp-hero > p { color: var(--ink); text-shadow: 0 1px 16px var(--bg); }
+/* Hero: a short pitch, then the recording in four tiles (one per step), as large as the first screen allows. */
+.lp .lp-hero { gap: var(--s3); padding-top: var(--s6); padding-bottom: var(--s6); }
+.lp-tiles { list-style: none; margin: var(--s4) 0 0; padding: var(--s3); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3);
+  width: min(1040px, 100%, max(520px, (100vh - 400px) * 1.6)); background: var(--side); border: 1px solid var(--line); border-radius: 20px; }
+.lp-tiles li { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); transition: border-color .2s, transform .2s var(--ease-out); }
+.lp-tiles li:hover { border-color: #4a4a50; transform: translateY(-2px); }
+.lp-tiles video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; }
+.lp-tiles span { position: absolute; left: var(--s2); top: var(--s2); display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3) var(--s1) var(--s1);
+  border: 1px solid var(--line); border-radius: 999px; background: #0e0e10d9; backdrop-filter: blur(6px); font-size: .8rem; font-weight: 600; }
+.lp-tiles b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #4d8dff22; color: var(--accent); font-family: var(--mono); font-size: .72rem; }
 
 .lp-how { border-top: 1px solid var(--line); }
 
@@ -77,6 +81,8 @@
 .lp-foot a { color: var(--muted); }
 
 @media (max-width: 760px) {
+  .lp-tiles { padding: var(--s2); gap: var(--s2); border-radius: 14px; }
+  .lp-tiles span { font-size: .68rem; padding-right: var(--s2); }
   .fl { grid-template-columns: 1fr; }
   .fl-steps { flex-direction: row; }
   .fl-steps li { flex: 1; }
