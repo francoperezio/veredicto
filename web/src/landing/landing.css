@@ -87,22 +87,21 @@ html:not(.ready) .lp-hero > * { animation-play-state: paused; }   /* the hero co
 /* card headers read like a trading terminal's panel bar: an amber block with the step, the title beside it, edge to edge */
 .bn header { display: flex; align-items: stretch; justify-content: flex-start; margin: calc(var(--s4) * -1) calc(var(--s4) * -1) var(--s1); min-height: 58px; border-radius: 13px 13px 0 0; border-bottom: 1px solid #ff9f1c59; background: linear-gradient(90deg, #ff9f1c26, transparent 75%); }
 .bn h3, .bn p { margin: 0; }
-.bn h3 { align-self: center; padding: var(--s2) var(--s3); font-size: 1.32rem; font-weight: 650; line-height: 1.08; letter-spacing: -.035em; color: #fff; }
-.bn > .card > p { color: #b4b4be; font-size: .9rem; }
+.bn h3 { align-self: center; padding: var(--s2) var(--s3); font-size: 1.5rem; font-weight: 650; line-height: 1.08; letter-spacing: -.035em; color: #fff; }
+.bn > .card > p { color: #c4c4cc; font-size: 1.12rem; line-height: 1.35; }
 .bn .num { flex: none; display: grid; place-items: center; padding: 0 var(--s3); border-top-left-radius: 13px; background: #ff9f1c; animation: bn-step var(--cycle) linear calc(var(--n) * var(--cycle) / 6 + .6s) infinite; color: #14100a; font-family: var(--mono); font-size: 2.3rem; font-weight: 800; line-height: 1; letter-spacing: -.08em; }
 .bn-fig { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); min-width: 0; }
 .bn .ok { color: var(--ok); } .bn .bad { color: var(--bad); }
-.bn-row { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; font-size: .88rem; color: #c4c4cc; }
-.bn-row b { font-family: var(--mono); font-size: 1.05rem; }
+.bn-row { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; font-size: 1.1rem; color: #c4c4cc; }
+.bn-row b { font-family: var(--mono); font-size: 1.5rem; line-height: 1.5; }
 .bn-in, .bn-hash span, .bn-tests li, .bn-costs li, .bn-say li { animation: rise 450ms var(--ease-out) var(--d, 0ms) both; }
 
 .bn-say { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--s4); align-items: center; }
-.bn-say .bubble { margin: 0; font-size: .9rem; }
+.bn-say .bubble { margin: 0; font-size: 1.05rem; }
 .bn-say .bubble span { display: inline-block; white-space: pre; animation: word-in 320ms var(--ease-out) var(--d) both; }
 .bn-say ul, .bn-tests, .bn-costs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
-.bn-say li { display: flex; gap: var(--s2); padding: 6px var(--s3); border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: #c4c4cc; font-size: .85rem; }
+.bn-say li { display: flex; gap: var(--s2); padding: 6px var(--s3); border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: #c4c4cc; font-size: 1.05rem; }
 .bn-say li b { flex: none; width: 5.2em; color: var(--ink); }
-.bn-say li.warn { border-color: #e5a83b55; background: var(--warn-bg); color: var(--warn); font-size: .78rem; }
 
 .bn-pools { display: grid; grid-template-columns: repeat(50, 1fr); gap: 2px; }
 .bn-pools i { aspect-ratio: 1; border-radius: 1px; background: #3fb37f8c; }
@@ -110,7 +109,7 @@ html:not(.ready) .lp-hero > * { animation-play-state: paused; }   /* the hero co
 @keyframes bn-die { from { background: #3fb37f8c; } 40% { background: var(--bad); transform: scale(1.6); } to { background: #ef5b5b40; } }
 
 .bn-split { display: flex; gap: 3px; }
-.bn-split i { position: relative; overflow: hidden; font-style: normal; font-family: var(--mono); font-size: .68rem; padding: var(--s2); border-radius: 8px; border: 1px dashed var(--line); color: var(--muted); white-space: nowrap; }
+.bn-split i { position: relative; overflow: hidden; font-style: normal; font-family: var(--mono); font-size: .9rem; padding: var(--s3) var(--s2); border-radius: 8px; border: 1px dashed var(--line); color: var(--muted); white-space: nowrap; }
 .bn-split .on { border: 1px solid #4d8dff66; background: #4d8dff1f; color: #9ec2ff; }
 .bn-split .on::after { content: ""; position: absolute; inset: 0; width: 30%; background: linear-gradient(90deg, transparent, #4d8dff66, transparent); animation: bn-sweep 2.2s ease-in-out 1s 3 both; }
 @keyframes bn-sweep { from { transform: translateX(-110%); } to { transform: translateX(340%); } }
@@ -118,16 +117,15 @@ html:not(.ready) .lp-hero > * { animation-play-state: paused; }   /* the hero co
 .bn-roll span { height: 1.5em; animation: bn-roll 6.6s var(--ease-out) 1s both; }
 @keyframes bn-roll { 0%, 30% { transform: none; } 36%, 63% { transform: translateY(-100%); } 70%, 100% { transform: translateY(-200%); } }
 
-.bn-hash { display: flex; flex-wrap: wrap; gap: 2px var(--s2); color: #9ec2ff; font-size: .82rem !important; }
+.bn-hash { display: flex; flex-wrap: wrap; gap: 2px var(--s2); color: #9ec2ff; font-size: .92rem !important; }
 
-.bn-verdict { font-size: 1.7rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--ok); animation: pop 500ms var(--ease-out) 900ms both; }
+.bn-verdict { font-size: 2.3rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--ok); animation: pop 500ms var(--ease-out) 900ms both; }
 .bn .bn-tests { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 var(--s5); }
-.bn-tests li { display: grid; grid-template-columns: 1.8em 1fr auto; gap: var(--s2); align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .85rem; animation-name: from-right; }
-.bn-tests code { background: none; padding: 0; color: var(--muted); font-size: .72rem; }
-.bn-tests small { display: block; color: var(--muted); font-size: .74rem; line-height: 1.3; }
-.bn-tests b, .bn-costs b { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; }
+.bn-tests li { display: flex; gap: var(--s3); align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 1.15rem; font-weight: 550; animation-name: from-right; }
+.bn-costs b { font-family: var(--mono); font-size: 1.2rem; white-space: nowrap; }
+.bn .bn-own { margin-top: var(--s1); }
 .bn .bn-costs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); margin-top: var(--s1); }
-.bn-costs li { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2); align-items: center; font-size: .8rem; color: #c4c4cc; }
+.bn-costs li { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2); align-items: center; font-size: .95rem; color: #c4c4cc; }
 .bn-costs i { grid-row: 2; grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--bad); width: var(--w); transform-origin: left; animation: bn-grow 900ms var(--ease-out) calc(var(--d) + 200ms) both; }
 .bn-costs b { text-align: right; color: var(--bad); }
 @keyframes bn-grow { from { transform: scaleX(0); } }
@@ -138,7 +136,7 @@ html:not(.ready) .lp-hero > * { animation-play-state: paused; }   /* the hero co
 .bn-live .buy { fill: var(--accent); } .bn-live .sell { fill: var(--ink); }
 .bn-live g:last-child { animation: fade 500ms both; }
 .bn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px #3fb37f33; animation: breathe 1.6s ease-in-out infinite; align-self: center; }
-.bn .hint { font-size: .74rem; }
+.bn .hint { font-size: .9rem; }
 
 /* Closing screen: the WebGPU candles behind the call (backdrop.ts); a plain gradient where there is no WebGPU. */
 .lp-last { border-top: 1px solid #ffffff12; background: radial-gradient(50% 45% at 50% 100%, #4d8dff24, transparent 70%); }
@@ -160,7 +158,7 @@ html:not(.ready) .lp-hero > * { animation-play-state: paused; }   /* the hero co
   .lp-stats { grid-template-columns: repeat(2, auto); }
   .bn-say { grid-template-columns: 1fr; }
   .bn .bn-tests { grid-auto-flow: row; grid-template-rows: none; }
-  .bn .bn-costs { gap: var(--s3); }
+  .bn .bn-costs { grid-template-columns: 1fr; gap: var(--s2); }
 }
 
 @media (prefers-reduced-motion: reduce) { .lp-logo *, .bn *, .bn *::after, .bn > .card { animation: none !important; transition: none !important; } }

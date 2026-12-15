@@ -1,6 +1,6 @@
 // The landing page, in the app's own look. Three screens: the pitch over the recording of the app (cut into its
-// four steps, dimmed, as a backdrop), how it works in six cards over a quiet moving grid, and the call to open it over a
-// field of candles. Both of those backdrops are WebGPU.
+// four steps, dimmed, as a backdrop), how it works in six cards over drifting candles in grey, and the call to open
+// it over the same candles in colour. Both of those backdrops are WebGPU.
 import { useEffect, useRef, useState } from "react";
 import { Bento } from "./Bento";
 import { Logo } from "./Logo";
@@ -63,7 +63,7 @@ export default function Landing({ onOpen }: { onOpen: () => void }) {
         </section>
 
         <section className="lp-how" id="how">
-          <Backdrop scene="grid" />
+          <Backdrop scene="greyCandles" />
           <p className="lp-eyebrow">How it works</p>
           <h2>How FinDojo tests your rule</h2>
           <Bento />
